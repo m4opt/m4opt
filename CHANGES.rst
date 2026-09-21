@@ -2,6 +2,15 @@
 Changes
 *******
 
+4.1.0 (unreleased)
+==================
+
+- Allow ``--cadence`` to be repeated so that each gap between consecutive
+  visits has its own minimum separation, in the same way that ``--exptime-min``
+  gives each visit its own exposure time; a single value applies to every gap
+  as before. Together they describe a sequence such as two filters a minute
+  apart and then three quarters of an hour before the next pair.
+
 4.0.2 (2026-12-24)
 ==================
 
