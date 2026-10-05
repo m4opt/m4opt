@@ -8,6 +8,12 @@ Changes
 - Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
   losing precision for slews near 0° or 180°.
 
+- Support a variable exposure time with more than one ``--bandpass``. Each
+  bandpass gets its own exposure time for each field, shared by every visit
+  in that bandpass, and a pixel counts as detected only once every bandpass
+  has reached it. Repeating ``--exptime-min`` now floors each bandpass
+  separately in this mode as well.
+
 4.0.1 (2026-11-13)
 ==================
 
