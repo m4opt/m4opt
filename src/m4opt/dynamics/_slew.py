@@ -211,6 +211,10 @@ class Slew(ABC):
         raise NotImplementedError
 
 
+def _sincos(x):
+    return np.sin(x), np.cos(x)
+
+
 @dataclass
 class EigenAxisSlew(Slew, AngularMotionProfile):
     """

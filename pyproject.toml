@@ -20,6 +20,7 @@ dependencies = [
     "ligo.skymap >= 2.5.4",
     "networkx",
     "numpy >= 2.5.0",  # https://github.com/numpy/numpy/pull/30870
+    "pydantic",
     "regions",
     "pymetis",
     "satellitetle",
@@ -29,7 +30,7 @@ dependencies = [
     "spiceypy",
     "sympy",
     "synphot",
-    "typer >= 0.26.0",
+    "typer >= 0.29.0",
     "xdg-base-dirs",
 ]
 classifiers = [
@@ -55,6 +56,7 @@ test = [
     "pytest-astropy",
     "pytest-benchmark",
     "pytest-regressions",
+    "uvex-imager-etc @ git+https://github.com/uvex-mission/uvex-imager-etc.git",  # FIXME: not yet on PyPI. See https://github.com/uvex-mission/uvex-imager-etc/issues/12
 ]
 docs = [
     "pysiaf",
@@ -163,16 +165,10 @@ inherit.environment = "append"
 environment.EXTENSION_HELPERS_PY_LIMITED_API = ""
 
 [[tool.cibuildwheel.overrides]]
-# macOS x86_64 wheels are built on GitHub on macOS 15; set deployment target accordingly
-select = "*macosx_x86_64"
+# Both arches build on macOS 15, whose Homebrew libomp is itself built for 15.0.
+select = "*macos*"
 inherit.environment = "append"
 environment.MACOSX_DEPLOYMENT_TARGET = "15.0"
-
-[[tool.cibuildwheel.overrides]]
-# macOS arm64 wheels are built on GitHub on macOS 14; set deployment target accordingly
-select = "*macosx_arm64"
-inherit.environment = "append"
-environment.MACOSX_DEPLOYMENT_TARGET = "14.0"
 
 [tool.cibuildwheel.macos]
 before-all = "brew install llvm@15 libomp"

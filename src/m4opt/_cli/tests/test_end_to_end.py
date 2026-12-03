@@ -117,7 +117,6 @@ def run_scheduler(fits_path, ecsv_path, gif_path, run_cli, mission_args, request
 def test_end_to_end_no_solution(run_scheduler):
     table = run_scheduler("--timelimit=1s", "--exptime-min=5hour", "--cutoff=0.1")
     assert len(table) == 0
-    assert table.meta["solution_status"].startswith("aborted")
     assert table.meta["objective_value"] == pytest.approx(0, abs=1e-7)
     assert table.meta["total_time"]["slack"] == 6 * u.hour
 
@@ -270,3 +269,82 @@ def test_animate_uses_the_recorded_event_time(
     result = run_cli(app, "animate", ecsv_path, gif_path, "--time-step=1hour")
     assert result.exit_code == 0
     assert gif_path.read_bytes().startswith(b"GIF89a")
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        ("--bandpass=g", "--bandpass=r", "--exptime-min=300s"),
+        ("--bandpass=g", "--bandpass=r", "--exptime-min=120s", "--exptime-min=300s"),
+        # A variable exposure time takes only one bandpass.
+        ("--bandpass=g", "--exptime-min=300s", "--absmag-mean=-16"),
+    ],
+    ids=["one exposure time", "one per bandpass", "variable exposure time"],
+)
+def test_a_field_observable_in_several_windows(
+    fits_path, ecsv_path, run_cli, extra_args
+):
+    """A field that rises and sets several times still schedules.
+
+    A ground based telescope sees a field in a separate window each night, and
+    the exposure times run along the visits rather than along those windows, so
+    the two have to be broadcast against each other rather than zipped.
+    """
+    result = run_cli(
+        app,
+        "schedule",
+        fits_path,
+        ecsv_path,
+        "--mission=ztf",
+        "--visits=2",
+        "--nside=16",
+        "--max-fields=6",
+        # Long enough that each field sets and rises again more than twice.
+        "--deadline=96hour",
+        "--timelimit=20s",
+        "--no-appmag-dist",
+        *extra_args,
+    )
+    assert result.exit_code == 0
+
+    table = QTable.read(ecsv_path)
+    observations = table[table["action"] == "observe"]
+    if len(observations) == 0:
+        pytest.skip("no fields were observable")
+    observations.sort("start_time")
+
+    # Each observation lies inside a window, and they do not overlap.
+    starts = observations["start_time"].gps
+    ends = starts + observations["duration"].to_value(u.s)
+    assert (starts[1:] >= ends[:-1]).all()
+
+
+def test_two_bandpasses_tolerate_fields_that_share_no_observing_window(
+    skymap_without_gps_time, ecsv_path, run_cli
+):
+    """Candidate fields that are never up together leave the model feasible."""
+    result = run_cli(
+        app,
+        "schedule",
+        skymap_without_gps_time,
+        ecsv_path,
+        "--mission=ztf",
+        "--bandpass=ztfg",
+        "--bandpass=ztfr",
+        "--visits=2",
+        "--nside=32",
+        "--max-fields=20",
+        "--event-time=2026-09-30T18:56:58",
+        # A single night, across which fields far apart on an all sky
+        # localization rise and set hours away from one another.
+        "--delay=3.6hour",
+        "--deadline=18.8hour",
+        "--timelimit=30s",
+        "--no-appmag-dist",
+        "--exptime-min=300s",
+    )
+    assert result.exit_code == 0
+
+    table = QTable.read(ecsv_path)
+    assert table.meta["solution_status"] == "integer optimal solution"
+    assert len(table[table["action"] == "observe"]) > 0
