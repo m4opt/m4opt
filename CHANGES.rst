@@ -2,19 +2,28 @@
 Changes
 *******
 
+
+- Fix an infeasible model when scheduling more than one ``--bandpass`` over
+  several visits. The constraints that order the bandpass blocks were applied
+  to every pair of candidate fields, so any two whose observing windows were
+  further apart than a slew and an exposure made the whole schedule
+  infeasible, however few fields were actually observed.
+
+- Support a variable exposure time with more than one ``--bandpass``. Each
+  bandpass gets its own exposure time for each field, shared by every visit
+  in that bandpass, and a pixel counts as detected only once every bandpass
+  has reached it. Repeating ``--exptime-min`` now floors each bandpass
+  separately in this mode as well.
 4.0.2 (unreleased)
-==================
 
 - Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
   losing precision for slews near 0° or 180°.
 
 4.0.1 (2026-11-13)
-==================
 
 - Fix compatibility with typer >= 0.29.0.
 
 4.0.0 (2026-10-09)
-==================
 
 - The ``uvex_downlink_orientation`` method now requires an
   ``observer_location`` argument.
