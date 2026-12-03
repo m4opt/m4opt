@@ -2,13 +2,14 @@
 Changes
 *******
 
-4.1.0 (unreleased)
+4.0.2 (unreleased)
 
-- Fix an infeasible model when scheduling more than one ``--bandpass`` over
-  several visits. The field of regard was imposed on every candidate field
-  whether or not it was observed, so two fields whose observing windows lay
-  further apart than a slew and an exposure could not both meet the ordering
-  between bandpass blocks, and no schedule came out at all.
+- Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
+  losing precision for slews near 0° or 180°.
+
+4.0.1 (2026-11-13)
+
+- Fix compatibility with typer >= 0.29.0.
 
 4.0.0 (2026-10-09)
 ==================
