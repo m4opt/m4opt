@@ -3,7 +3,7 @@ from importlib import resources
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import Angle, SkyCoord, get_body
+from astropy.coordinates import Angle, EarthLocation, SkyCoord, get_body
 from astropy.time import Time
 from regions import RectangleSkyRegion, Regions
 from synphot import SpectralElement
@@ -22,24 +22,35 @@ from ...synphot.background import GalacticBackground, ZodiacalBackground
 from .._core import Mission
 from . import data
 
-_chip_length = 40.96 * u.mm
-"""Linear extent of one imager chip in length units"""
+_data_path = resources.files(data) / "20260924_v0.1e"
+with (_data_path / "config" / "response_files.json").open() as f:
+    _json_data = json.load(f)
 
-_chip_angle = 4219 * u.arcsec
+_angular_pixel_size = float(_json_data["uvex"]["PLATE_SCALE"]["value"]) * u.arcsec
+"""Linear extent of one imager pixel in length units"""
+
+_linear_pixel_size = float(_json_data["uvex"]["PIXEL_UM"]["value"]) * u.micron
+"""Linear extent of one imager pixel in angle units"""
+
+_chip_angle = float(_json_data["uvex"]["N_PIXELS"]["value"]) * _angular_pixel_size
 """Linear extent of one imager chip in angular units"""
 
-_chip_gap_length = np.asarray([4.05, 2.55]) * u.mm
+_chip_gap_length = (
+    np.asarray(
+        [
+            float(_json_data["geometry"]["im_gap_x"]["value"]),
+            float(_json_data["geometry"]["im_gap_y"]["value"]),
+        ]
+    )
+    * u.mm
+)
 """Linear extents of chip gaps in length units"""
 
 _chip_offset = [-1, 0, 1] * (
-    _chip_angle + _chip_gap_length[:, np.newaxis] * _chip_angle / _chip_length
+    _chip_angle
+    + _chip_gap_length[:, np.newaxis] * _angular_pixel_size / _linear_pixel_size
 )
 """Offses of chip centers in angular units"""
-
-_data_path = resources.files(data) / "20260924_v0.1e"
-
-with (_data_path / "config" / "response_files.json").open() as f:
-    _json_data = json.load(f)
 
 if (_dark_noise := _json_data["dark_current"]["fuv"]["value"]) != _json_data[
     "dark_current"
@@ -49,6 +60,72 @@ if (_read_noise := _json_data["read_noise"]["fuv"]["value"]) != _json_data[
     "read_noise"
 ]["nuv"]["value"]:
     raise NotImplementedError("Per-band values for read noise is not supported")
+
+_slit_x, _slit_y = (
+    float(_) * u.arcsec for _ in _json_data["geometry"]["slit_xy"]["value"].split(",")
+)
+# FIXME: There is a 0.5 deg offset between the imager FOV and the telescope
+# boresight which is not documented in response_files.json.
+#
+# See https://github.com/uvex-mission/uvex_response/issues/80.
+_slit_x += 0.5 * u.deg
+
+# FIXME: Refactor this into a property of a detector object for the LSS.
+uvex_lss_fov = RectangleSkyRegion(
+    SkyCoord(_slit_x, _slit_y),
+    width=float(_json_data["geometry"]["slit_width"]["value"]) * u.arcsec,
+    height=float(_json_data["geometry"]["slit_length"]["value"]) * u.arcsec,
+)
+uvex_lss_fov.__doc__ = """The field of view of the UVEX Long Slit Spectrograph (LSS).
+
+The region is specified relative to the center of the imaging field of view,
+from which it is offset by 4°.
+
+Example
+-------
+.. plot::
+    :caption: The UVEX imager and LSS fields of view.
+
+    from ligo.skymap import plot  # noqa: F401
+    from matplotlib import pyplot as plt
+
+    from m4opt.missions import uvex, uvex_lss_fov
+
+    ax = plt.axes(projection='astro zoom', radius='5 deg')
+    for region in [*uvex.fov, uvex_lss_fov]:
+        ax.add_patch(region.to_pixel(ax.wcs).as_artist())
+
+.. plot::
+    :caption: UVEX LSS footprints resulting from imaging survey observations
+              within the region of 30 Dor. Notice that the slit orientations
+              (black) trace out 4° circles around the imaging field centers
+              (red plus marks).
+
+    from astropy.coordinates import SkyCoord
+    from astropy.table import QTable
+    from ligo.skymap import plot  # noqa: F401
+    from matplotlib import pyplot as plt
+
+    from m4opt.fov import footprint
+    from m4opt.missions import uvex_lss_fov
+
+    # Download simulated whole-mission science timeline
+    url = "https://github.com/m4opt/uvex-scheduler/raw/refs/tags/v0.6.0/tables/plan.ecsv"
+    plan = QTable.read(url, cache=True)
+
+    # Keep only observing dwell rows (not slews or downlinks)
+    obs = plan[plan["action"] == "observe"]
+    target_coord = obs["target_coord"].unmasked
+    roll = obs["roll"].unmasked
+
+    ax = plt.axes(
+        projection="astro zoom", center=SkyCoord.from_name("30 Dor"), radius="3 deg"
+    )
+    for region in footprint(uvex_lss_fov, target_coord, roll):
+        ax.add_patch(region.to_pixel(ax.wcs).as_artist())
+    ax.plot_coord(target_coord, '+r')
+"""
+
 
 uvex = Mission(
     name="uvex",
@@ -71,11 +148,7 @@ uvex = Mission(
     ),
     detector=Detector(
         npix=float(_json_data["uvex"]["NPIX_IMG"]["value"]),
-        # "This is Nyquist sampled by the 1 arcsec pixels."
-        plate_scale=np.square(
-            float(_json_data["uvex"]["PLATE_SCALE"]["value"]) * u.arcsec
-        ),
-        # "...an effective aperture of 75cm."
+        plate_scale=np.square(_angular_pixel_size),
         area=np.pi * np.square(0.5 * float(_json_data["uvex"]["EPD"]["value"]) * u.cm),
         bandpasses={
             "FUV": SpectralElement.from_file(
@@ -220,7 +293,7 @@ Examples
 
 
 def uvex_downlink_orientation(
-    time: Time,
+    observer_location: EarthLocation, obstime: Time
 ) -> tuple[SkyCoord, Angle]:
     r"""
     Get the target coordinates and roll for a UVEX downlink.
@@ -232,7 +305,9 @@ def uvex_downlink_orientation(
 
     Parameters
     ----------
-    time
+    observer_location
+        Position of spacecraft at the time of the downlink.
+    obstime
         Time of the downlink.
 
     Returns
@@ -383,9 +458,9 @@ def uvex_downlink_orientation(
         from matplotlib import pyplot as plt
 
         time = Time("2025-01-01") + np.linspace(0, 1, 1000) * u.year
-        target, roll = uvex_downlink_orientation(time)
-
         observer_location = mission.observer_location(time)
+        target, roll = uvex_downlink_orientation(observer_location, time)
+
         sun = get_body("sun", time, observer_location)
         earth = get_body("earth", time, observer_location)
         spacecraft_frame = target.skyoffset_frame(roll)
@@ -405,10 +480,9 @@ def uvex_downlink_orientation(
         ax.plot(dt, antenna.separation(earth), label=r"Target $\leftrightarrow$ antenna")
         ax.legend(title="Separation", loc="center right", bbox_to_anchor=(0.975, 0.25))
     """
-    observer_location = uvex.observer_location(time)
-    sun_coord = get_body("sun", time, observer_location)
-    earth_coord = get_body("earth", time, observer_location)
-    roll = nominal_roll(observer_location, earth_coord, time)
+    sun_coord = get_body("sun", obstime, observer_location)
+    earth_coord = get_body("earth", obstime, observer_location)
+    roll = nominal_roll(observer_location, earth_coord, obstime)
     offset_frame = earth_coord.skyoffset_frame(roll)
     target_coord = SkyCoord(180 * u.deg, -45 * u.deg, frame=offset_frame)
     violates_sun_constraint = target_coord.separation(sun_coord) <= 45 * u.deg
@@ -417,6 +491,6 @@ def uvex_downlink_orientation(
         np.where(violates_sun_constraint, 45, -45) * u.deg,
         frame=offset_frame,
     ).transform_to(earth_coord.frame)
-    roll = nominal_roll(observer_location, target_coord, time)
+    roll = nominal_roll(observer_location, target_coord, obstime)
     roll[~violates_sun_constraint] += 180 * u.deg
     return target_coord, Angle(roll).wrap_at(180 * u.deg)

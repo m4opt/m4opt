@@ -39,15 +39,16 @@ def test_runs_and_nonuniform_grid():
     assert result[0].scale == "tai"
 
 
-def test_duration_and_margin():
-    a, b = seconds(
-        sampled(True, np.array([0, 5, 10]), time_margin=2 * u.s, min_duration=6 * u.s)
-    )
-    assert_allclose(a, [[2, 8]], atol=1e-9)
-    assert_allclose(b, [[2, 8]], atol=1e-9)
+def test_minimum_duration():
+    times = np.array([0, 5, 10])
+    obstime = EPOCH + times * u.s
+    duration = (obstime[-1] - obstime[0]).to_value(u.s)
+    a, b = seconds(sampled(True, times, min_duration=duration * u.s))
+    assert_allclose(a, [[0, 10]], atol=1e-9)
+    assert_allclose(b, [[0, 10]], atol=1e-9)
     assert all(
         w.shape == (0, 2)
-        for w in sampled(True, np.array([0, 5, 10]), time_margin=6 * u.s)
+        for w in sampled(True, times, min_duration=np.nextafter(duration, np.inf) * u.s)
     )
 
 
@@ -87,11 +88,10 @@ def test_invalid_grid(times):
         sampled(True, np.array(times))
 
 
-@pytest.mark.parametrize("name", ["min_duration", "time_margin"])
 @pytest.mark.parametrize("value", [-1 * u.s, np.inf * u.s, [1, 2] * u.s])
-def test_invalid_duration(name, value):
+def test_invalid_duration(value):
     with pytest.raises(ValueError, match="scalar duration"):
-        sampled(True, np.array([0, 1]), **{name: value})
+        sampled(True, np.array([0, 1]), min_duration=value)
 
 
 def test_exposure_cannot_bridge_interruption():

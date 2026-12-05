@@ -2,11 +2,25 @@
 Changes
 *******
 
-Unreleased
-==========
+4.0.2 (unreleased)
+==================
 
-- Add ``m4opt.constraints.visibility_windows`` for sampled observing intervals,
-  minimum occupied durations, and inward time margins. Use it in the scheduler.
+- Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
+  losing precision for slews near 0° or 180°.
+
+- Add ``m4opt.constraints.visibility_windows`` for finding sampled observing
+  windows that meet a minimum duration.
+
+4.0.1 (2026-11-13)
+==================
+
+- Fix compatibility with typer >= 0.29.0.
+
+4.0.0 (2026-10-09)
+==================
+
+- The ``uvex_downlink_orientation`` method now requires an
+  ``observer_location`` argument.
 
 3.1.0 (2026-10-02)
 ==================

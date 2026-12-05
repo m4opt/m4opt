@@ -28,6 +28,7 @@ from ..synphot import TabularScaleFactor, observing
 from ..synphot.extinction import DustExtinction
 from ..utils.console import progress, status
 from ..utils.numpy import full_indices
+from ._types import PhysicalQuantity
 from .core import app
 
 
@@ -98,7 +99,7 @@ def schedule(
         ),
     ],
     exptime_min: Annotated[
-        list[u.Quantity[u.physical.time]],
+        list[PhysicalQuantity[u.physical.time]],
         typer.Option(
             help="Minimum exposure time for each observation. Repeat the "
             "option to give each bandpass its own exposure time, in the same "
@@ -122,25 +123,25 @@ def schedule(
         ),
     ] = None,
     delay: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(
             help="Delay from time of event until the start of observations",
         ),
     ] = 0 * u.day,
     deadline: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(
             help="Maximum time from event until the end of observations",
         ),
     ] = 1 * u.day,
     time_step: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(
             help="Time step for evaluating field of regard",
         ),
     ] = 1 * u.min,
     exptime_max: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(
             help="Maximum exposure time for each observation",
         ),
@@ -175,7 +176,7 @@ def schedule(
     ] = None,
     visits: Annotated[int, typer.Option(min=1, help="Number of visits")] = 2,
     cadence: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(help="Minimum time separation between visits"),
     ] = 30 * u.min,
     nside: Annotated[int, typer.Option(help="HEALPix resolution")] = 512,
@@ -188,14 +189,14 @@ def schedule(
         ),
     ] = 50,
     timelimit: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.time],
         typer.Option(
             help="Time limit for MILP solver",
             rich_help_panel="Solver Options",
         ),
     ] = 1e75 * u.s,
     memory: Annotated[
-        u.Quantity,
+        PhysicalQuantity[u.physical.data_quantity],
         typer.Option(
             help="Maximum solver memory usage before terminating",
             rich_help_panel="Solver Options",
@@ -334,14 +335,15 @@ def schedule(
             obstimes,
             min_duration=exptime_min_s * u.s,
         )
-        # Use a one-dimensional object array even when all fields have the same
-        # number of windows, so each entry remains an ordinary numeric array.
         observable_intervals = np.empty(len(windows), dtype=object)
-        for i, window in enumerate(windows):
-            observable_intervals[i] = (window - obstimes[0]).to_value(u.s)
+        observable_intervals[:] = [
+            (window - obstimes[0]).to_value(u.s) for window in windows
+        ]
 
         # Discard fields that are not observable.
-        good = np.asarray([len(intervals) > 0 for intervals in observable_intervals])
+        good = np.asarray(
+            [len(intervals) > 0 for intervals in observable_intervals], dtype=bool
+        )
         observable_intervals = observable_intervals[good]
         target_coords = target_coords[good]
         field_ids = field_ids[good]

@@ -139,7 +139,7 @@ Maximize the sum of the probability of all of the pixels that are contained with
 Problem 2: Filter changes with fixed exposure time
 --------------------------------------------------
 
-In this variation, we enforce that every field must be visited for the :math:`k`th before any field is visited for the :math:`(k + 1)` time to allow for length filter changes to occur between visits. The exposure time is fixed for all fields and visits.
+In this variation, we enforce that every field must be visited for the :math:`k`\ th time before any field is visited for the :math:`(k + 1)`\ th time to allow for length filter changes to occur between visits. The exposure time is fixed for all fields and visits.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -163,6 +163,7 @@ The constraints are slightly different:
     \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} \geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)\\
     \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| \geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
     \end{eqnarray}
+
 **Field of regard.** Same as above.
 
 Objective
