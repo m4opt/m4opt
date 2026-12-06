@@ -151,12 +151,12 @@ The constraints are slightly different:
 
 **Cadence.** Same as above.
 
-**No overlap.** This is similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, but is broken down into two cases with slightly different left-hand sides.
+**No overlap.** This is similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, but is broken down into two cases with slightly different left-hand sides. The first case is one sided, so unlike the second it does not relax away once its right-hand side drops to zero; it must instead fall all the way to :math:`-(\delta-\beta)`, the most negative that either visit time can be relative to the other, whenever a field is unselected.
 
 .. math::
     :label: filter-change-constraint-no-overlap
 
-    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
+    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} &\geq \left(\sigma_{jj^\prime} + \epsilon + \delta - \beta\right) \left( r_j + r_{j^\prime} - 1\right) - \left(\delta - \beta\right)
 
     \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
 
