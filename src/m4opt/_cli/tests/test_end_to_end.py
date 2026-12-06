@@ -335,7 +335,7 @@ def test_variable_exptime_solves_one_exposure_time_per_bandpass(
         "--visits=3",
         "--nside=32",
         "--max-fields=4",
-        # Three 900 s exposures cannot fit, but 300 s, 900 s, 300 s can.
+        # Three 900 s exposures cannot fit, but 600 s, 900 s, 600 s can.
         "--deadline=40min",
         "--cadence=0s",
         "--timelimit=30s",
@@ -343,6 +343,7 @@ def test_variable_exptime_solves_one_exposure_time_per_bandpass(
         "--absmag-mean=-16",
         "--exptime-min=300s",
         "--exptime-min=900s",
+        "--exptime-min=600s",
     )
     assert result.exit_code == 0
 
@@ -359,9 +360,9 @@ def test_variable_exptime_solves_one_exposure_time_per_bandpass(
             durations = field["duration"][field["bandpass"] == bandpass]
             assert (durations == durations[0]).all()
 
-    assert (
-        observations["duration"][observations["bandpass"] == "NUV"] < 900 * u.s
-    ).all()
+    nuv_durations = observations["duration"][observations["bandpass"] == "NUV"]
+    assert (nuv_durations >= 599.999 * u.s).all()
+    assert (nuv_durations < 900 * u.s).all()
     assert (
         observations["duration"][observations["bandpass"] == "FUV"] >= 899.999 * u.s
     ).all()

@@ -102,7 +102,9 @@ def schedule(
         typer.Option(
             help="Minimum exposure time for each observation. Repeat the "
             "option to give each bandpass its own exposure time, in the same "
-            "order as --bandpass; a single value applies to every bandpass",
+            "order as --bandpass. A single value applies to every bandpass. "
+            "With variable exposure times, visits in "
+            "the same bandpass share the largest requested minimum.",
         ),
     ],
     mission: Annotated[
@@ -291,12 +293,15 @@ def schedule(
     visit_bandpass_index = np.array(
         [distinct_bandpasses.index(band) for band in visit_bandpasses]
     )
+    visits_per_bandpass = np.bincount(visit_bandpass_index, minlength=n_bandpasses)
     bandpass_exptime_min_s = np.array(
         [
-            visit_exptime_min_s[visit_bandpass_index == i].min()
+            visit_exptime_min_s[visit_bandpass_index == i].max()
             for i in range(n_bandpasses)
         ]
     )
+    if adaptive_exptime and bandpass_exptime_min_s.max() > exptime_max.to_value(u.s):
+        raise UsageError("The maximum exposure time is below a requested minimum.")
     filter_changes = [lhs != rhs for lhs, rhs in pairwise(visit_bandpasses)]
     with status("loading sky map"):
         hpx = HEALPix(nside, frame=ICRS(), order="nested")
@@ -560,13 +565,14 @@ def schedule(
                 (n_fields, visits),
             )
             if adaptive_exptime:
+                positive_floors = (bandpass_exptime_min_s > 0).all()
                 exptime_field_vars = (
                     model.semicontinuous_vars
-                    if bandpass_exptime_min_s.min() > 0
+                    if positive_floors
                     else model.continuous_vars
                 )(
                     (n_fields, n_bandpasses),
-                    lb=bandpass_exptime_min_s,
+                    lb=bandpass_exptime_min_s if positive_floors else 0,
                     ub=exptime_max_s,
                 )
                 exptime_region_vars = model.continuous_vars((n_regions, n_bandpasses))
@@ -776,22 +782,24 @@ def schedule(
                     )
 
             with status("adding cuts"):
-                model.add_user_cut_constraint(
-                    model.sum_vars_all_different(field_vars)
-                    <= (deadline - delay).to_value(u.s) / visit_exptime_min_s.sum()
+                available_time_s = (deadline - delay).to_value(u.s)
+                min_field_time_s = (
+                    np.dot(visits_per_bandpass, bandpass_exptime_min_s)
+                    if adaptive_exptime
+                    else visit_exptime_min_s.sum()
                 )
+                if min_field_time_s > 0:
+                    model.add_user_cut_constraint(
+                        model.sum_vars_all_different(field_vars)
+                        <= available_time_s / min_field_time_s
+                    )
                 if adaptive_exptime:
                     model.add_user_cut_constraint(
                         model.scal_prod_vars_all_different(
                             exptime_field_vars.ravel(),
-                            np.tile(
-                                np.bincount(
-                                    visit_bandpass_index, minlength=n_bandpasses
-                                ),
-                                n_fields,
-                            ),
+                            np.tile(visits_per_bandpass, n_fields),
                         )
-                        <= (deadline - delay).to_value(u.s)
+                        <= available_time_s
                     )
 
             with status("adding objective function"):

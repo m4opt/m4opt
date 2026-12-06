@@ -170,92 +170,121 @@ Same as above.
 Problem 3: Variable exposure time
 ---------------------------------
 
-In this variation of Problem 1, we have a sky map of the exposure time required to detect the source as a function of its position on the sky. We permit the exposure time to vary for each field. A given pixel counts toward the objective value only if the exposure time of a field that contains that pixel exceeds the pixel's exposure time.
+The exposure time needed to detect the source depends on its position and on the bandpass.
+The scheduler chooses one exposure time per field and bandpass and uses it on every visit to that field in that bandpass.
+A pixel contributes to the objective only when the selected fields reach the required depth in every bandpass.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-Additional parameters
-"""""""""""""""""""""
+Additional index sets and parameters
+""""""""""""""""""""""""""""""""""""
 
-- :math:`\left(\epsilon_i\right)_{i \in I}`: minimum exposure time to detect a source in pixel :math:`i`
-- :math:`\epsilon_\mathrm{min}`: minimum allowed exposure time
-- :math:`\epsilon_\mathrm{max}`: maximum allowed exposure time
+- :math:`B` is the set of bandpasses used by the visits. The function :math:`b(k) \in B` assigns a bandpass to visit :math:`k`.
+- :math:`n_b = |\{k \in K : b(k) = b\}|` is the number of visits in bandpass :math:`b`.
+- :math:`\epsilon_{ib}` is the exposure time needed to detect a source in pixel :math:`i` in bandpass :math:`b`.
+- :math:`\epsilon_{\min,b}` is the effective lower bound for bandpass :math:`b`. When visits in a bandpass specify different minima, the largest requested minimum applies to all of them. The scheduler can further tighten this lower bound using the detection thresholds.
+- :math:`\epsilon_{\max}` is the common upper bound on exposure time.
+- :math:`\tau_k` is the filter exchange time if visits :math:`k-1` and :math:`k` use different bandpasses, and zero otherwise.
+- :math:`W` is the span from the first to the last sample on the observing-time grid.
 
 Additional decision variables
 """""""""""""""""""""""""""""
 
-Semicontinuous decision variables:
-
-- :math:`\left(e_j\right)_{j \in J}, \forall j \in J : e_j = 0 \textnormal{ or } \epsilon_\mathrm{min} \leq e_j \leq \epsilon_\mathrm{max} \;`: exposure time of field :math:`j`
+- :math:`e_{jb}` is the exposure time of reference field :math:`j` in bandpass :math:`b`. For compactness, write :math:`h_{jk} = e_{j,b(k)}/2` for half the duration of visit :math:`k` to field :math:`j`.
 
 Constraints
 """""""""""
 
-The constraints are slightly different:
-
-**Depth.** Only count pixels that are observed to sufficient depth.
+**Depth.** For a pixel to count, at least one covering field must reach the required depth in each bandpass. The covering field may differ by bandpass.
 
 .. math::
     :label: variable-exptime-constraint-depth
 
-    \forall i \in I :\quad p_\mathrm{i} = 1 \Rightarrow \max_{j \in J_i} e_{j} \geq \epsilon_i
+    \forall i \in I,\; b \in B :\quad p_i = 1 \Rightarrow \max_{j \in J_i} e_{jb} \geq \epsilon_{ib}
 
-**Exposure time.** If a field's exposure time is nonzero, then it is selected for observation.
+**Exposure time.** An unselected field has zero exposure time in every bandpass. A selected field meets the bounds in every bandpass.
 
 .. math::
     :label: variable-exptime-constraint-exptime
 
-    \forall j \in J :\quad \epsilon_\mathrm{max} r_j \geq e_\mathrm{j}
+    \forall j \in J,\; b \in B :\quad \epsilon_{\min,b} r_j \leq e_{jb} \leq \epsilon_{\max} r_j
 
-**Cadence.** This is similar to Equation :eq:`fixed-exptime-constraint-cadence`, except that we replace the right-hand side of the inequality.
+**Cadence.** Consecutive visits to a field are separated by the cadence and half of each visit's exposure time.
 
 .. math::
     :label: variable-exptime-constraint-cadence
 
-    \forall k > 1 ,\; j :\quad t_{jk} - t_{j,k-1} \geq \gamma r_j + e_j
+    \forall j \in J,\; k > 0 :\quad t_{jk} - t_{j,k-1} \geq \gamma r_j + h_{jk} + h_{j,k-1}
 
-**No overlap.** This is also similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, except with a slightly different right-hand side.
+**No overlap.** Write :math:`q_{jj^\prime} = r_j + r_{j^\prime} - 1` for the selection term for two fields. With a single bandpass, different fields' visits obey the following separation constraint.
 
 .. math::
     :label: variable-exptime-constraint-no-overlap
 
-    \forall j^\prime > j ,\; k ,\; k^\prime :\quad \left|t_{jk} - t_{j^\prime k^\prime}\right|  \geq \sigma_{jj^\prime} \left( r_j + r_{j^\prime} - 1\right) + (e_j + e_\mathrm{j^\prime}) / 2
+    \forall j^\prime > j,\; k,\; k^\prime :\quad
+    \left|t_{jk} - t_{j^\prime k^\prime}\right|
+    \geq \sigma_{jj^\prime} q_{jj^\prime} + h_{jk} + h_{j^\prime k^\prime}
 
-**Field of regard.** This is similar to Equations :eq:`fixed-exptime-constraint-for-one` and :eq:`fixed-exptime-constraint-for-many`, except that we replace :math:`\epsilon` with :math:`e_j`.
+When there is a filter change, visits are ordered in blocks as in Problem 2.
+For consecutive blocks, the ordered separation includes the slew time and any filter exchange.
+The field-of-regard bounds ensure that the difference between the start of the later visit and the end of the earlier visit is at least :math:`-W`.
+This makes the ordered inequality redundant whenever either field is unselected.
+
+.. math::
+    :label: variable-exptime-constraint-filter-change
+
+    \forall j \ne j^\prime,\; k > 0 :\quad
+    t_{jk} - t_{j^\prime,k-1} \geq
+    h_{jk} + h_{j^\prime,k-1} + \left(\sigma_{jj^\prime} + \tau_k + W\right) q_{jj^\prime} - W
+
+Within the same block, the visits can occur in either order.
+If only one field is selected, the remaining half-exposure can be at most :math:`\epsilon_{\max}/2`, so the subtraction below relaxes the constraint.
+
+.. math::
+    :label: variable-exptime-constraint-within-visit
+
+    \forall j^\prime > j,\; k :\quad
+    \left|t_{jk} - t_{j^\prime k}\right|
+    \geq \sigma_{jj^\prime} q_{jj^\prime} + h_{jk} + h_{j^\prime k}
+    - \frac{\epsilon_{\max}}{2}(1-q_{jj^\prime})
+
+**Field of regard.** Use the exposure time for the visit's bandpass in the segment bounds.
 
 For fields that have one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-one
 
-    \forall j ,\; k \;, m \mid {n_M}_j = 1 :\quad \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2
+    \forall j,\; k,\; m \mid {n_M}_j = 1 :\quad
+    \alpha_{jm} + h_{jk} \leq t_{jk} \leq \omega_{jm} - h_{jk}
 
 For fields that have more than one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-many
 
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2,
+    \forall j,\; k,\; m \mid {n_M}_j > 1 :\quad
+    s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + h_{jk} \leq t_{jk} \leq \omega_{jm} - h_{jk}
 
-    \sum_m s_{jkm} &\geq 1
+    \sum_{m \in M_j} s_{jkm} &\geq 1
 
 Additional cuts
 """""""""""""""
 
-**Total exposure time.** Replace Equation :eq:`fixed-exptime-cut-total-time` with:
+**Total exposure time.** A selected field uses at least :math:`L = \sum_{b \in B} n_b \epsilon_{\min,b}` of exposure time. The first cut applies when :math:`L > 0`. The second counts the chosen exposure time once per visit in each bandpass.
 
 .. math::
     :label: variable-exptime-cut-total-time
 
-    \sum_{j \in J} r_j &\leq \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K}
+    \sum_{j \in J} r_j &\leq \frac{\delta - \beta}{L}
 
-    \sum_{j \in J} e_j &\leq \frac{\delta - \beta}{n_K}
+    \sum_{j \in J} \sum_{b \in B} n_b e_{jb} &\leq \delta - \beta
 
 Objective
 """""""""
 
-Same as above.
+Maximize :math:`\sum_{i \in I} \rho_i p_i`, as in Problem 1.
 
 Problem 4: Variable exposure time with prior distribution of absolute magnitude
 -------------------------------------------------------------------------------
@@ -340,7 +369,7 @@ Additional data preparation
 
 1. Use the function :obj:`ligo.skymap.distance.parameters_to_moments` and Equations :eq:`log-distance-parameters` and :eq:`appmag-parameters` to calculate the mean and standard deviation of the apparent magnitude in each pixel.
 
-2. Select desired quantiles for the approximation of the detection efficiency curve: for example, :math:`(0, 0.05 , 0.275, 0.5  , 0.725, 0.95)`. For each pixel, calculate the exposure time required to achieve the specified detection efficiencies.
+2. Select desired quantiles for the approximation of the detection efficiency curve: for example, :math:`(0, 0.05 , 0.275, 0.5  , 0.725, 0.95)`. For each pixel and bandpass, calculate the exposure time required to achieve the specified detection efficiencies.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -354,13 +383,13 @@ Additional parameters
 """""""""""""""""""""
 
 - :math:`\left(\xi_n\right)_{n \in N}`: quantiles for piecewise linear approximation of detection efficiency curve
-- :math:`\left(\epsilon_{in}\right)_{i \in I, n \in N}`: exposure time required to achieve a detection efficiency of :math:`\xi_n` in pixel :math:`i`
-- :math:`\left(f_i\right)_{i \in I}`: piecewise linear function interpolating between the points :math:`(\xi_n, \epsilon_{in})_{i \in I, n \in N}`
+- :math:`\epsilon_{ibn}` is the exposure time required to achieve a detection efficiency of :math:`\xi_n` in pixel :math:`i` in bandpass :math:`b`.
+- :math:`f_{ib}` is the piecewise linear function interpolating the points :math:`(\xi_n, \epsilon_{ibn})` for pixel :math:`i` and bandpass :math:`b`.
 
 Additional decision variables
 """""""""""""""""""""""""""""
 
-- :math:`\left(p_i\right)_{i \in I}`: change from a binary variable to a continuous variable
+- :math:`p_i` is continuous. Its upper bound is the smallest of the highest supported detection efficiencies across the bandpasses for pixel :math:`i`.
 
 Additional constraints
 """"""""""""""""""""""
@@ -368,9 +397,12 @@ Additional constraints
 **Depth.** Replace Equation :eq:`variable-exptime-constraint-depth` with:
 
 .. math::
-    \forall i \in I :\quad \max_{j \in J_i} e_{j} \geq f_i(p_\mathrm{i})
+
+    \forall i \in I,\; b \in B :\quad \max_{j \in J_i} e_{jb} \geq f_{ib}(p_i)
+
+Every bandpass bounds the same variable :math:`p_i`, so the bandpass with the lowest achievable efficiency limits the pixel's contribution.
 
 Objective
 """""""""
 
-Same as above.
+Maximize :math:`\sum_{i \in I} \rho_i p_i`, as in Problem 3.
