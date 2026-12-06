@@ -8,6 +8,9 @@ Changes
 - Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
   losing precision for slews near 0° or 180°.
 
+- Add ``m4opt.constraints.visibility_windows`` for finding sampled observing
+  windows that meet a minimum duration.
+
 4.0.1 (2026-11-13)
 ==================
 
