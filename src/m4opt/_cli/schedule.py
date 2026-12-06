@@ -274,12 +274,11 @@ def schedule(
 
     # Successive visits cycle through the requested bandpasses, so that
     # --bandpass g --bandpass r over three visits gives g, r, g.
-    visit_bandpasses = [
-        bandpass[i % len(bandpass)] if bandpass else None for i in range(visits)
-    ]
-    visit_exptime_min_s = u.Quantity(
-        [exptime_min[i % len(exptime_min)] for i in range(visits)]
-    ).to_value(u.s)
+    if bandpass:
+        visit_bandpasses = np.resize(bandpass, visits)
+    else:
+        visit_bandpasses = np.full(visits, None)
+    visit_exptime_min_s = np.resize(u.Quantity(exptime_min).to_value(u.s), visits)
     if adaptive_exptime and bandpass is not None and len(bandpass) > 1:
         raise NotImplementedError(
             "A variable exposure time is not supported with more than one bandpass."

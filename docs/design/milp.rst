@@ -109,12 +109,10 @@ For fields that have more than one observable segment (:math:`{n_M}_j > 1`), we 
 
 .. math::
     :label: fixed-exptime-constraint-for-many
-    :no-wrap:
 
-    \begin{eqnarray}
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &=& 1 \;\Rightarrow\; \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2, \\
-    \sum_m s_{jkm} &\geq& r_j
-    \end{eqnarray}
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2,
+
+    \sum_m s_{jkm} &\geq r_j
 
 Cuts
 """"
@@ -157,12 +155,10 @@ The constraints are slightly different:
 
 .. math::
     :label: filter-change-constraint-no-overlap
-    :no-wrap:
 
-    \begin{eqnarray}
-    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} \geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)\\
-    \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| \geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
-    \end{eqnarray}
+    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
+
+    \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
 
 **Field of regard.** Same as above. The gate on :math:`r_j` carries the weight here: the first equation above is one sided, so it keeps binding when :math:`r_j + r_{j^\prime} < 1`, and a field held inside its own segments while unselected would conflict with every field whose segments lie more than :math:`\sigma_{jj^\prime} + \epsilon` away.
 
@@ -239,12 +235,10 @@ For fields that have more than one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-many
-    :no-wrap:
 
-    \begin{eqnarray}
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &=& 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2, \\
-    \sum_m s_{jkm} &\geq& 1
-    \end{eqnarray}
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2,
+
+    \sum_m s_{jkm} &\geq 1
 
 Additional cuts
 """""""""""""""
@@ -253,12 +247,10 @@ Additional cuts
 
 .. math::
     :label: variable-exptime-cut-total-time
-    :no-wrap:
 
-    \begin{eqnarray}
-    \sum_{j \in J} r_j &\leq& \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K} \\
-    \sum_{j \in J} e_j &\leq& \frac{\delta - \beta}{n_K}
-    \end{eqnarray}
+    \sum_{j \in J} r_j &\leq \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K}
+
+    \sum_{j \in J} e_j &\leq \frac{\delta - \beta}{n_K}
 
 Objective
 """""""""
@@ -281,23 +273,19 @@ We calculate the mean :math:`m` and standard deviation :math:`s` from :math:`\mu
 
 .. math::
     :label: log-distance-parameters
-    :no-wrap:
 
-    \begin{eqnarray}
-    \mu_{\ln r} &=& \ln m - \frac{1}{2} \ln \left(1 + \frac{s^2}{m^2}\right) \\
-    {\sigma_{\ln r}}^2 &=& \ln \left(1 + \frac{s^2}{m^2}\right).
-    \end{eqnarray}
+    \mu_{\ln r} &= \ln m - \frac{1}{2} \ln \left(1 + \frac{s^2}{m^2}\right)
+
+    {\sigma_{\ln r}}^2 &= \ln \left(1 + \frac{s^2}{m^2}\right).
 
 The logarithm of the distance then has the distribution :math:`\ln r \sim \mathcal{N}[\mu_{\ln r}, \sigma_{\ln r}]`. The apparent magnitude is related to the absolute magnitude through :math:`x = X + 5 \log_{10} r + 25`, assuming that :math:`r` is in the units of Mpc. Therefore the apparent magnitude has the distribution :math:`x \sim \mathcal{N}[\mu_x, \sigma_x]`, with
 
 .. math::
     :label: appmag-parameters
-    :no-wrap:
 
-    \begin{eqnarray}
-    \mu_x &=& \mu_X + \left(\frac{5}{\ln 10}\right) \mu_{\ln r} + 25 \\
-    {\sigma_x}^2 &=& {\sigma_{X}}^2 + \left(\frac{5}{\ln 10}\right)^2 {\sigma_{\ln r}}^2.
-    \end{eqnarray}
+    \mu_x &= \mu_X + \left(\frac{5}{\ln 10}\right) \mu_{\ln r} + 25
+
+    {\sigma_x}^2 &= {\sigma_{X}}^2 + \left(\frac{5}{\ln 10}\right)^2 {\sigma_{\ln r}}^2.
 
 With this Gaussian distribution of apparent magnitudes, we can now calculate the detection efficiency for each pixel: the probability that we detect the source assuming that the source is in that pixel, as a function of exposure time. For the purpose of implementation of this function in a MILP, we approximate it with a piecewise linear function.
 
