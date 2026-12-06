@@ -8,8 +8,8 @@ Changes
 - Support a variable exposure time with more than one ``--bandpass``. Each
   bandpass gets its own exposure time for each field, shared by every visit
   in that bandpass, and a pixel counts as detected only once every bandpass
-  has reached it. Repeating ``--exptime-min`` now floors each bandpass
-  separately in this mode as well.
+  has reached it. Each bandpass uses the largest minimum exposure time
+  requested for any of its visits.
 
 4.0.2 (2026-12-24)
 ==================
