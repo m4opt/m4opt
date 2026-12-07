@@ -8,7 +8,7 @@ Problem 1: Fixed exposure time
 
 We receive a :doc:`HEALPix probability sky map <userguide:tutorial/skymaps>` that describes the probability distribution of the true but unknown position of a target of interest as a function of position on the sky. There is a delay between the time that the event occurred and when we can start observations due to the time it takes to uplink commands to the spacecraft, and there is a deadline by which we must complete our observations.
 
-Our telescope can observe any of a set of :math:`n_J` reference fields at predetermined sky locations in order to tile the sky map. For each reference field that we select, our telescope must visit the reference field at least :math:`n_K` times. We have a cadence requirement: each visit of a given reference field must occur at least a time :math:`\gamma` after the previous visit.
+Our telescope can observe any of a set of :math:`n_J` reference fields at predetermined sky locations in order to tile the sky map. For each reference field that we select, our telescope must visit the reference field at least :math:`n_K` times. We have a cadence requirement: consecutive visits to a reference field must be separated by at least the required cadence.
 
 Every visit takes a certain amount of exposure time, and it takes a known amount of time to slew between different reference fields. We may only a visit a reference field when it is within the field of regard, the region that constrains where the telescope may point at any given instant of time.
 
@@ -23,7 +23,7 @@ Data preparation
 
 4. Transform the observability bit map into a list of time segments during which each reference field is observable.
 
-5. Discard segments that are shorter than the exposure time.
+5. Discard segments that are shorter than the shortest exposure time, :math:`\min_{k\in K}\epsilon_k`.
 
 6. Discard reference fields that have no observable segments.
 
@@ -54,8 +54,8 @@ Parameters
 - :math:`\left(\sigma_{jj^\prime}\right)_{j \in J, j^\prime \in J}`: slew time from reference field :math:`j` to reference field :math:`j^\prime`
 - :math:`\left(\alpha_{jm}\right)_{j \in J, m \in M}`: start time of observable segment :math:`m` of reference field :math:`j`
 - :math:`\left(\omega_{jm}\right)_{j \in J, m \in M}`: end time of observable segment :math:`m` of reference field :math:`j`
-- :math:`\epsilon`: exposure time
-- :math:`\gamma`: cadence, time between visits
+- :math:`\left(\epsilon_k\right)_{k \in K}`: exposure time on visit :math:`k`
+- :math:`\left(\gamma_k\right)_{k \in K \setminus \{n_K-1\}}`: minimum gap between the end of visit :math:`k` and the start of visit :math:`k+1` to the same field. A single cadence value is used for every gap.
 - :math:`\beta`: delay from event time to start of observations
 - :math:`\delta`: deadline from event time to end of last observation
 
@@ -87,14 +87,14 @@ Constraints
 .. math::
     :label: fixed-exptime-constraint-cadence
 
-    \forall k > 1 ,\; j :\quad t_{jk} - t_{j,k-1} \geq (\epsilon + \gamma) r_j
+    \forall j,\; k < n_K-1 :\quad t_{j,k+1} - t_{jk} \geq \left(\gamma_k + \frac{\epsilon_k + \epsilon_{k+1}}{2}\right) r_j
 
-**No overlap.** Observations cannot overlap in time; they must be separated by at least the exposure time plus the slew time.
+**No overlap.** Observations cannot overlap in time; their midpoints must be separated by at least half of each exposure plus the slew time.
 
 .. math::
     :label: fixed-exptime-constraint-no-overlap
 
-    \forall j^\prime > j,\; k ,\; k^\prime :\quad \left|t_{jk} - t_{j^\prime k^\prime}\right|  \geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
+    \forall j^\prime > j,\; k ,\; k^\prime :\quad \left|t_{jk} - t_{j^\prime k^\prime}\right|  \geq \left(\sigma_{jj^\prime} + \frac{\epsilon_k + \epsilon_{k^\prime}}{2}\right) \left(r_j + r_{j^\prime} - 1\right)
 
 **Field of regard.** An observation of a reference field can only occur while the coordinates of the reference field are within the field of regard.
 
@@ -103,14 +103,14 @@ For fields that have one observable segment (:math:`{n_M}_j = 1`), this constrai
 .. math::
     :label: fixed-exptime-constraint-for-one
 
-    \forall j ,\; k \;, m \mid {n_M}_j = 1 :\quad \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2
+    \forall j ,\; k \;, m \mid {n_M}_j = 1 :\quad \alpha_{jm} + \epsilon_k / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon_k / 2
 
 For fields that have more than one observable segment (:math:`{n_M}_j > 1`), we use the decision variable :math:`s_{jkm}` to determine which inequality is satisfied:
 
 .. math::
     :label: fixed-exptime-constraint-for-many
 
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2,
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + \epsilon_k / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon_k / 2,
 
     \sum_m s_{jkm} &\geq 1
 
@@ -122,7 +122,7 @@ Cuts
 .. math::
     :label: fixed-exptime-cut-total-time
 
-    \sum_{j \in J} r_j \leq \frac{\delta - \beta}{\epsilon n_K}
+    \sum_{j \in J} r_j \leq \frac{\delta - \beta}{\sum_{k \in K} \epsilon_k}
 
 Objective
 """""""""
@@ -137,7 +137,7 @@ Maximize the sum of the probability of all of the pixels that are contained with
 Problem 2: Filter changes with fixed exposure time
 --------------------------------------------------
 
-In this variation, we enforce that every field must be visited for the :math:`k`\ th time before any field is visited for the :math:`(k + 1)`\ th time to allow for length filter changes to occur between visits. The exposure time is fixed for all fields and visits.
+In this variation, we enforce that every field must be visited for the :math:`k`\ th time before any field is visited for the :math:`(k + 1)`\ th time to allow for filter changes between visits. The exposure time :math:`\epsilon_k` is fixed across fields for visit :math:`k`.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -151,14 +151,18 @@ The constraints are slightly different:
 
 **Cadence.** Same as above.
 
-**No overlap.** This is similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, but is broken down into two cases with slightly different left-hand sides. The first case is one sided, so unlike the second it does not relax away once its right-hand side drops to zero; it must instead fall all the way to :math:`-(\delta-\beta)`, the most negative that either visit time can be relative to the other, whenever a field is unselected.
+**No overlap.** Let :math:`b(k)` be the bandpass of visit :math:`k` and :math:`\tau_k` the filter exchange time when :math:`b(k)\ne b(k-1)`, or zero otherwise.
+Let :math:`W` be the span of the sampled observing window and :math:`q_{jj^\prime}=r_j+r_{j^\prime}-1`.
+The ordered bound falls to :math:`-W` or below whenever either field is unselected.
 
 .. math::
     :label: filter-change-constraint-no-overlap
 
-    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} &\geq \left(\sigma_{jj^\prime} + \epsilon + \delta - \beta\right) \left( r_j + r_{j^\prime} - 1\right) - \left(\delta - \beta\right)
+    \forall j \neq j^\prime,\; k > 0 :\quad t_{jk} - t_{j^\prime,k-1}
+    &\geq \left(\sigma_{jj^\prime} + \frac{\epsilon_k + \epsilon_{k-1}}{2} + \tau_k + W\right)q_{jj^\prime} - W
 
-    \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
+    \forall j^\prime > j,\; k :\quad \left|t_{jk} - t_{j^\prime k}\right|
+    &\geq \left(\sigma_{jj^\prime} + \epsilon_k\right)q_{jj^\prime}
 
 **Field of regard.** Same as above.
 
@@ -170,7 +174,7 @@ Same as above.
 Problem 3: Variable exposure time
 ---------------------------------
 
-In this variation of Problem 1, we have a sky map of the exposure time required to detect the source as a function of its position on the sky. We permit the exposure time to vary for each field. A given pixel counts toward the objective value only if the exposure time of a field that contains that pixel exceeds the pixel's exposure time.
+The exposure time required to detect the source depends on its position and bandpass. The exposure time can vary by field and bandpass. A pixel counts toward the objective only if it is observed to sufficient depth in every bandpass.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -178,79 +182,89 @@ MILP problem formulation
 Additional parameters
 """""""""""""""""""""
 
-- :math:`\left(\epsilon_i\right)_{i \in I}`: minimum exposure time to detect a source in pixel :math:`i`
-- :math:`\epsilon_\mathrm{min}`: minimum allowed exposure time
+- :math:`B=\{b(k):k\in K\}`: bandpasses used by the visits
+- :math:`\left(\epsilon_{ib}\right)_{i \in I,\,b \in B}`: minimum exposure time to detect a source in pixel :math:`i` in bandpass :math:`b`
+- :math:`\left(\epsilon_{\min,b}\right)_{b\in B}`: minimum allowed exposure time in bandpass :math:`b`. Visits in the same bandpass share the largest requested minimum.
 - :math:`\epsilon_\mathrm{max}`: maximum allowed exposure time
 
 Additional decision variables
 """""""""""""""""""""""""""""
 
-Semicontinuous decision variables:
-
-- :math:`\left(e_j\right)_{j \in J}, \forall j \in J : e_j = 0 \textnormal{ or } \epsilon_\mathrm{min} \leq e_j \leq \epsilon_\mathrm{max} \;`: exposure time of field :math:`j`
+- :math:`\left(e_{jb}\right)_{j\in J,\,b\in B}`: exposure time of field :math:`j`, shared by its visits in bandpass :math:`b`. Write :math:`h_{jk}=e_{j,b(k)}/2` for half of the exposure time on visit :math:`k`.
 
 Constraints
 """""""""""
 
 The constraints are slightly different:
 
-**Depth.** Only count pixels that are observed to sufficient depth.
+**Depth.** A counted pixel must reach the required depth in every bandpass.
 
 .. math::
     :label: variable-exptime-constraint-depth
 
-    \forall i \in I :\quad p_\mathrm{i} = 1 \Rightarrow \max_{j \in J_i} e_{j} \geq \epsilon_i
+    \forall i \in I,\; b \in B :\quad p_i = 1 \Rightarrow \max_{j \in J_i} e_{jb} \geq \epsilon_{ib}
 
-**Exposure time.** If a field's exposure time is nonzero, then it is selected for observation.
+**Exposure time.** Apply the exposure bounds in every bandpass of a selected field.
 
 .. math::
     :label: variable-exptime-constraint-exptime
 
-    \forall j \in J :\quad \epsilon_\mathrm{max} r_j \geq e_\mathrm{j}
+    \forall j \in J,\; b \in B :\quad \epsilon_{\min,b}r_j \leq e_{jb} \leq \epsilon_\mathrm{max}r_j
 
 **Cadence.** This is similar to Equation :eq:`fixed-exptime-constraint-cadence`, except that we replace the right-hand side of the inequality.
 
 .. math::
     :label: variable-exptime-constraint-cadence
 
-    \forall k > 1 ,\; j :\quad t_{jk} - t_{j,k-1} \geq \gamma r_j + e_j
+    \forall j,\; k<n_K-1 :\quad t_{j,k+1} - t_{jk} \geq \gamma_k r_j + h_{jk} + h_{j,k+1}
 
-**No overlap.** This is also similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, except with a slightly different right-hand side.
+**No overlap.** With one bandpass, different fields' visits obey:
 
 .. math::
     :label: variable-exptime-constraint-no-overlap
 
-    \forall j^\prime > j ,\; k ,\; k^\prime :\quad \left|t_{jk} - t_{j^\prime k^\prime}\right|  \geq \sigma_{jj^\prime} \left( r_j + r_{j^\prime} - 1\right) + (e_j + e_\mathrm{j^\prime}) / 2
+    \forall j^\prime > j,\; k,\; k^\prime :\quad \left|t_{jk} - t_{j^\prime k^\prime}\right|
+    \geq \sigma_{jj^\prime}q_{jj^\prime} + h_{jk} + h_{j^\prime k^\prime}
 
-**Field of regard.** This is similar to Equations :eq:`fixed-exptime-constraint-for-one` and :eq:`fixed-exptime-constraint-for-many`, except that we replace :math:`\epsilon` with :math:`e_j`.
+When bandpasses change, order the visit blocks as in Problem 2:
+
+.. math::
+
+    \forall j \neq j^\prime,\; k > 0 :\quad t_{jk} - t_{j^\prime,k-1}
+    &\geq h_{jk}+h_{j^\prime,k-1} + (\sigma_{jj^\prime}+\tau_k+W)q_{jj^\prime} - W
+
+    \forall j^\prime > j,\; k :\quad \left|t_{jk} - t_{j^\prime k}\right|
+    &\geq h_{jk}+h_{j^\prime k} + \sigma_{jj^\prime}q_{jj^\prime} - \frac{\epsilon_\mathrm{max}}{2}(1-q_{jj^\prime})
+
+**Field of regard.** This is similar to Equations :eq:`fixed-exptime-constraint-for-one` and :eq:`fixed-exptime-constraint-for-many`, except that we replace :math:`\epsilon_k/2` with :math:`h_{jk}`.
 
 For fields that have one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-one
 
-    \forall j ,\; k \;, m \mid {n_M}_j = 1 :\quad \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2
+    \forall j ,\; k \;, m \mid {n_M}_j = 1 :\quad \alpha_{jm} + h_{jk} \leq t_{jk} \leq \omega_{jm} - h_{jk}
 
 For fields that have more than one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-many
 
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2,
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + h_{jk} \leq t_{jk} \leq \omega_{jm} - h_{jk},
 
     \sum_m s_{jkm} &\geq 1
 
 Additional cuts
 """""""""""""""
 
-**Total exposure time.** Replace Equation :eq:`fixed-exptime-cut-total-time` with:
+**Total exposure time.** Replace Equation :eq:`fixed-exptime-cut-total-time` with the following cuts. The first applies when :math:`\sum_{k\in K}\epsilon_{\min,b(k)}>0`.
 
 .. math::
     :label: variable-exptime-cut-total-time
 
-    \sum_{j \in J} r_j &\leq \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K}
+    \sum_{j \in J} r_j &\leq \frac{\delta-\beta}{\sum_{k\in K} \epsilon_{\min,b(k)}}
 
-    \sum_{j \in J} e_j &\leq \frac{\delta - \beta}{n_K}
+    \sum_{j \in J}\sum_{k\in K} e_{j,b(k)} &\leq \delta-\beta
 
 Objective
 """""""""
@@ -340,7 +354,7 @@ Additional data preparation
 
 1. Use the function :obj:`ligo.skymap.distance.parameters_to_moments` and Equations :eq:`log-distance-parameters` and :eq:`appmag-parameters` to calculate the mean and standard deviation of the apparent magnitude in each pixel.
 
-2. Select desired quantiles for the approximation of the detection efficiency curve: for example, :math:`(0, 0.05 , 0.275, 0.5  , 0.725, 0.95)`. For each pixel, calculate the exposure time required to achieve the specified detection efficiencies.
+2. Select desired quantiles for the approximation of the detection efficiency curve: for example, :math:`(0, 0.05 , 0.275, 0.5  , 0.725, 0.95)`. For each pixel and bandpass, calculate the exposure time required to achieve the specified detection efficiencies.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -354,8 +368,8 @@ Additional parameters
 """""""""""""""""""""
 
 - :math:`\left(\xi_n\right)_{n \in N}`: quantiles for piecewise linear approximation of detection efficiency curve
-- :math:`\left(\epsilon_{in}\right)_{i \in I, n \in N}`: exposure time required to achieve a detection efficiency of :math:`\xi_n` in pixel :math:`i`
-- :math:`\left(f_i\right)_{i \in I}`: piecewise linear function interpolating between the points :math:`(\xi_n, \epsilon_{in})_{i \in I, n \in N}`
+- :math:`\left(\epsilon_{ibn}\right)_{i \in I,\,b \in B,\,n \in N}`: exposure time required to achieve a detection efficiency of :math:`\xi_n` in pixel :math:`i` and bandpass :math:`b`
+- :math:`\left(f_{ib}\right)_{i \in I,\,b \in B}`: piecewise linear function interpolating between the points :math:`(\xi_n,\epsilon_{ibn})_{n\in N}`
 
 Additional decision variables
 """""""""""""""""""""""""""""
@@ -368,42 +382,9 @@ Additional constraints
 **Depth.** Replace Equation :eq:`variable-exptime-constraint-depth` with:
 
 .. math::
-    \forall i \in I :\quad \max_{j \in J_i} e_{j} \geq f_i(p_\mathrm{i})
+    \forall i \in I,\; b \in B :\quad \max_{j \in J_i} e_{jb} \geq f_{ib}(p_i)
 
 Objective
 """""""""
 
 Same as above.
-
-Bandpass-dependent exposure times
----------------------------------
-
-In Problems 3 and 4, let :math:`B` be the set of bandpasses, :math:`b(k)` the bandpass of visit :math:`k`, and :math:`n_b` the number of visits in bandpass :math:`b`. Replace :math:`e_j` with :math:`e_{jb}`, shared by all visits to field :math:`j` in bandpass :math:`b`. Its lower bound :math:`\epsilon_{\min,b}` uses the largest minimum requested among those visits and may be tightened by the detection model.
-
-.. math::
-
-    \forall j \in J,\; b \in B :\quad \epsilon_{\min,b}r_j \leq e_{jb} \leq \epsilon_{\max}r_j
-
-**Depth.** Apply the depth constraint for every bandpass to the same :math:`p_i`. In Problem 3 use :math:`\max_{j\in J_i} e_{jb} \geq \epsilon_{ib}` when :math:`p_i=1`. In Problem 4 use :math:`\max_{j\in J_i} e_{jb} \geq f_{ib}(p_i)`, with breakpoints :math:`(\xi_n,\epsilon_{ibn})`. The objective remains :math:`\sum_i \rho_i p_i`.
-
-**Timing.** Write :math:`h_{jk}=e_{j,b(k)}/2`. In the field-of-regard constraints, replace :math:`e_j/2` with :math:`h_{jk}`. In the cadence constraint, replace :math:`e_j` with :math:`h_{jk}+h_{j,k-1}`.
-
-When bandpasses change, let :math:`q_{jj^\prime}=r_j+r_{j^\prime}-1`, :math:`W` be the span of the sampled observing window, and :math:`\tau_k` be the exchange time if :math:`b(k)\ne b(k-1)` and zero otherwise. As in Problem 2, separate consecutive visit blocks in order and allow either order within a block.
-
-.. math::
-
-    \forall j\ne j^\prime,\; k>0 :\quad
-    t_{jk}-t_{j^\prime,k-1} &\geq h_{jk}+h_{j^\prime,k-1}
-    +(\sigma_{jj^\prime}+\tau_k+W)q_{jj^\prime}-W
-
-    \forall j^\prime>j,\; k :\quad
-    |t_{jk}-t_{j^\prime k}| &\geq h_{jk}+h_{j^\prime k}
-    +\sigma_{jj^\prime}q_{jj^\prime}-\frac{\epsilon_{\max}}{2}(1-q_{jj^\prime})
-
-**Total exposure time.** Let :math:`L=\sum_{b\in B}n_b\epsilon_{\min,b}`. The field-count cut applies when :math:`L>0`.
-
-.. math::
-
-    \sum_{j\in J} r_j &\leq \frac{\delta-\beta}{L}
-
-    \sum_{j\in J}\sum_{b\in B}n_b e_{jb} &\leq \delta-\beta
