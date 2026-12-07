@@ -55,7 +55,7 @@ Parameters
 - :math:`\left(\alpha_{jm}\right)_{j \in J, m \in M}`: start time of observable segment :math:`m` of reference field :math:`j`
 - :math:`\left(\omega_{jm}\right)_{j \in J, m \in M}`: end time of observable segment :math:`m` of reference field :math:`j`
 - :math:`\epsilon`: exposure time
-- :math:`\gamma`: cadence, time between visits
+- :math:`\gamma`: cadence, minimum time between visits
 - :math:`\beta`: delay from event time to start of observations
 - :math:`\delta`: deadline from event time to end of last observation
 
