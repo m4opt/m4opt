@@ -320,6 +320,84 @@ def test_a_field_observable_in_several_windows(
     assert (starts[1:] >= ends[:-1]).all()
 
 
+def test_variable_exptime_solves_one_exposure_time_per_bandpass(
+    fits_path, ecsv_path, run_cli
+):
+    """Each bandpass gets its own exposure time, shared by its visits."""
+    result = run_cli(
+        app,
+        "schedule",
+        fits_path,
+        ecsv_path,
+        "--mission=uvex",
+        "--bandpass=NUV",
+        "--bandpass=FUV",
+        "--visits=3",
+        "--nside=32",
+        "--max-fields=4",
+        # Three 900 s exposures cannot fit, but 600 s, 900 s, 600 s can.
+        "--deadline=40min",
+        "--cadence=0s",
+        "--timelimit=30s",
+        "--no-appmag-dist",
+        "--absmag-mean=-16",
+        "--exptime-min=300s",
+        "--exptime-min=900s",
+        "--exptime-min=600s",
+    )
+    assert result.exit_code == 0
+
+    table = QTable.read(ecsv_path)
+    assert list(table.meta["args"]["bandpass"]) == ["NUV", "FUV", "NUV"]
+    observations = table[table["action"] == "observe"]
+    assert len(observations) > 0
+
+    fields = np.unique(observations["field_id"])
+    assert len(observations) == 3 * len(fields)
+    for field_id in fields:
+        field = observations[observations["field_id"] == field_id]
+        for bandpass in np.unique(field["bandpass"]):
+            durations = field["duration"][field["bandpass"] == bandpass]
+            assert (durations == durations[0]).all()
+
+    nuv_durations = observations["duration"][observations["bandpass"] == "NUV"]
+    assert (nuv_durations >= 599.999 * u.s).all()
+    assert (nuv_durations < 900 * u.s).all()
+    assert (
+        observations["duration"][observations["bandpass"] == "FUV"] >= 899.999 * u.s
+    ).all()
+
+
+def test_variable_exptime_takes_one_exposure_time_floor_per_bandpass(
+    fits_path, ecsv_path, run_cli
+):
+    """Repeating --exptime-min floors each bandpass separately."""
+    result = run_cli(
+        app,
+        "schedule",
+        fits_path,
+        ecsv_path,
+        "--mission=uvex",
+        "--bandpass=NUV",
+        "--bandpass=FUV",
+        "--exptime-min=300s",
+        "--exptime-min=900s",
+        "--nside=32",
+        "--max-fields=4",
+        "--deadline=6hour",
+        "--timelimit=30s",
+        "--no-appmag-dist",
+        "--absmag-mean=-16",
+    )
+    assert result.exit_code == 0
+
+    observations = (table := QTable.read(ecsv_path))[table["action"] == "observe"]
+    assert len(observations) > 0
+    durations = observations["duration"] + 1e-3 * u.s
+    assert (durations[observations["bandpass"] == "NUV"] >= 300 * u.s).all()
+    assert (durations[observations["bandpass"] == "FUV"] >= 900 * u.s).all()
+
+
 def test_two_bandpasses_tolerate_fields_that_share_no_observing_window(
     skymap_without_gps_time, ecsv_path, run_cli
 ):
