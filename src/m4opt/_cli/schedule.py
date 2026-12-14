@@ -27,6 +27,7 @@ from ..synphot import TabularScaleFactor, observing
 from ..synphot.extinction import DustExtinction
 from ..utils.console import progress, status
 from ..utils.numpy import clump_nonzero_inclusive, full_indices
+from ._skymap_cut import cut_skymap
 from ._types import PhysicalQuantity
 from .core import app
 
@@ -187,6 +188,25 @@ def schedule(
             "it grows the problem roughly quadratically",
         ),
     ] = 50,
+    prob_objective: Annotated[
+        float | None,
+        typer.Option(
+            "--prob-objective",
+            min=0,
+            max=1,
+            help="Maximize probability up to this fraction: the probability of "
+            "the pixels outside this credible region is set to zero",
+        ),
+    ] = None,
+    area_objective: Annotated[
+        PhysicalQuantity[u.physical.solid_angle] | None,
+        typer.Option(
+            "--area-objective",
+            help="Maximize area up to this solid angle, e.g. '100 deg2': the "
+            "probability of the pixels outside the most probable region of "
+            "this area is set to zero",
+        ),
+    ] = None,
     timelimit: Annotated[
         PhysicalQuantity[u.physical.time],
         typer.Option(
@@ -299,6 +319,7 @@ def schedule(
                     "Pass --event-time instead."
                 ) from None
             event_time = Time(Time(gps_time, format="gps").utc, format="iso")
+        skymap_flat = cut_skymap(skymap_flat, prob_objective, area_objective)
 
     with status("propagating orbit"):
         obstimes = event_time + np.arange(
@@ -816,6 +837,8 @@ def schedule(
                         "bandpass": visit_bandpasses,
                         "snr": snr,
                         "cutoff": cutoff,
+                        "prob_objective": prob_objective,
+                        "area_objective": area_objective,
                     },
                     "objective_value": objective_value,
                     "best_bound": model.best_bound if has_model else 0,
