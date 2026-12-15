@@ -17,6 +17,7 @@ from astropy.table import QTable, vstack
 from astropy.time import Time
 from astropy_healpix import HEALPix
 from click import UsageError
+from docplex.mp.constants import EffortLevel, WriteLevel
 from docplex.mp.progress import ProgressData, ProgressDataRecorder
 from ligo.skymap import distance  # noqa: F401
 from ligo.skymap.bayestar import rasterize
@@ -495,6 +496,23 @@ def schedule_network(
             rich_help_panel="Solver Options",
         ),
     ] = None,
+    mip_emphasis: Annotated[
+        Literal[
+            "balanced",
+            "feasibility",
+            "optimality",
+            "bestbound",
+            "hiddenfeas",
+            "heuristic",
+        ],
+        typer.Option(
+            help="CPLEX MIP emphasis (parameter emphasis.mip). The default `balanced` "
+            "is CPLEX's own default. `feasibility` is what `m4opt schedule` uses "
+            "whenever a time limit is set; on network models it can fail to find any "
+            "solution within the time limit",
+            rich_help_panel="Solver Options",
+        ),
+    ] = "balanced",
     write_progress: Annotated[
         typer.FileTextWrite | None,
         typer.Option(
@@ -840,11 +858,12 @@ def schedule_network(
     all_pixels_global = np.unique(
         np.concatenate([global_good_pixels[m.name] for m in network])
     )
-    if len(all_pixels_global) == 0:
-        raise ValueError("No observable pixels")
+    # No observable pixel (e.g. no preselected field, has no probability where the telescopes can point): go
+    # on with an empty model, which writes empty schedules with the status
+    # "infeasible, no observable fields or pixels", like `m4opt schedule`.
     n_pixels_global = len(all_pixels_global)
     assert n_pixels_global >= max(n_pixels[m.name] for m in network), (
-        "n_pixels_global < max local : bug dans l'union"
+        "n_pixels_global < local max : bug in the union"
     )  # AI assert as a failsafe but should never appear
 
     # remap HEALPIX index to the all pixel var
@@ -876,9 +895,12 @@ def schedule_network(
         float(skymap_flat_full["PROB"].sum()),
     )  # ← sum ≈ 1 ?
     print("skymap_full n_pixels:", len(skymap_flat_full))
-    print(
-        "all_pixels_global min/max:", all_pixels_global.min(), all_pixels_global.max()
-    )
+    if n_pixels_global > 0:
+        print(
+            "all_pixels_global min/max:",
+            all_pixels_global.min(),
+            all_pixels_global.max(),
+        )
     print(
         "frac PROB covered:",
         float(
@@ -889,7 +911,8 @@ def schedule_network(
 
     nside_skymap = hp.npix2nside(len(skymap_flat_full))
     ipix_peak = int(np.argmax(skymap_flat_full["PROB"]))
-    ra_peak, dec_peak = hp.pix2ang(nside_skymap, ipix_peak, lonlat=True)
+    # The flattened sky map is in NESTED ordering (see HEALPix(..., order="nested")).
+    ra_peak, dec_peak = hp.pix2ang(nside_skymap, ipix_peak, nest=True, lonlat=True)
     print(
         f"skymap peak: RA={ra_peak:.2f} Dec={dec_peak:.2f} PROB={skymap_flat_full['PROB'][ipix_peak]:.3e}"
     )
@@ -898,7 +921,7 @@ def schedule_network(
         tc = target_coords[m.name]
         if len(tc) == 0:
             print(
-                f"{m.name}: n_obs=0, no fields are observable in the scheduling window"
+                f"{m.name}: n_obs=0, no field observable in the scheduling window or preselected"
             )
             continue
         sep = tc.separation(SkyCoord(ra_peak * u.deg, dec_peak * u.deg)).deg
@@ -912,6 +935,11 @@ def schedule_network(
     with Model(
         timelimit=timelimit, jobs=jobs, memory=memory, lowercutoff=cutoff
     ) as model:
+        # Model() sets the feasibility emphasis whenever there is a time limit:
+        # override it with the requested one.
+        model.context.cplex_parameters.emphasis.mip = getattr(
+            model.cplex.parameters.emphasis.mip.values, mip_emphasis
+        )
         with status("assembling MILP model"):
             pixel_vars = model.binary_vars(n_pixels_global)
 
@@ -1069,6 +1097,22 @@ def schedule_network(
                     Path(write_model.name).parent.mkdir(parents=True, exist_ok=True)
                     model.to_stream(write_model)
 
+                # Observing nothing is always feasible: give it as a MIP start
+                # so that the solver has an incumbent from the start. Only the
+                # field and pixel variables are set; CPLEX completes the rest
+                # (observation times, interval choices).
+                empty_start = model.new_solution()
+                for var in pixel_vars:
+                    empty_start.add_var_value(var, 0)
+                for mission in network:
+                    for var in field_vars[mission.name]:
+                        empty_start.add_var_value(var, 0)
+                model.add_mip_start(
+                    empty_start,
+                    effort_level=EffortLevel.SolveMIP,
+                    write_level=WriteLevel.DiscreteVars,
+                )
+
                 solution = model.solve()
 
                 if solution is None:
@@ -1106,10 +1150,17 @@ def schedule_network(
                 "appmag_dist": appmag_dist,
                 "snr": snr,
                 "cutoff": cutoff,
+                "mip_emphasis": mip_emphasis,
             }
-            objective_value = (
-                solution.get_objective_value() if solution is not None else 0.0
-            )
+            # NaN, not 0, when the solver stopped without any solution, so that
+            # it cannot be mistaken for "nothing observable" (see also
+            # meta["solution_status"]).
+            if solution is not None:
+                objective_value = solution.get_objective_value()
+            elif has_model:
+                objective_value = np.nan
+            else:
+                objective_value = 0.0
             tables = {}
             for mission in network:
                 tables[mission.name] = build_mission_table(
