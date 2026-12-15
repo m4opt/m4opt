@@ -1,4 +1,3 @@
-import heapq
 import inspect
 import shlex
 import sys
@@ -38,6 +37,7 @@ from m4opt.utils.console import progress, status
 from m4opt.utils.numpy import clump_nonzero_inclusive, full_indices
 
 from ._types import PhysicalQuantity
+from ._preselection import coverage_diagnostics, hole_radius, preselect
 from .schedule import (
     invert_footprints,
     invert_footprints_to_regions,  # noqa: F401
@@ -48,7 +48,6 @@ from .schedule import (
 Implementation of a multiple missions scheduler using a network class.
 Work in progress
 """
-
 
 # Helper class/functions to have different configurations for each mission of the netwrok
 class PerMission:
@@ -456,7 +455,11 @@ def schedule_network(
         typer.Option(
             min=0,
             max=1,
-            help="Weight for the overlap term in the objective function. 0=no overlap, 1=recount each pixel when preselecting the most probable fields",
+            help="Weight of the hole term of the joint preselection (`--preselection-method pixel`). "
+            "0 = plain greedy on new probability; larger values favour fields that fill holes "
+            "between already selected fields and penalise fields that would create holes "
+            "(gain = new + 0.375 w (new probability in holes - probability of created holes)). "
+            "The default 1 is the tuned value",
         ),
     ] = 1,
     timelimit: Annotated[
@@ -539,7 +542,7 @@ def schedule_network(
 
     ### Different preselection:
     The network scheduler can be used with two different preselection methods:
-    - `pixel`: the preselection of fields is now made jointly by computing the marginal probability gain (+ an overlap weight targeting the tiles edges) of a tile using `heapq`. The overlap weight is a variable between 0 and 1 allowing more or less overlap between the tiles. With 0 overlap, no tiles will ever superpose (unlike in the classic scheduler).
+    - `pixel`: the preselection of fields is made jointly by a greedy selection on the marginal probability gain of a tile, plus a hole term: probability of the new pixels that fall in a hole of the current coverage (closure of the covered area, radius half the smallest field width) minus the probability of the holes the tile would create. `--overlap-weight` (0 to 1) scales this term; 0 is the plain greedy on new probability. Hole diagnostics are written to `meta["preselection"]` of each schedule.
     - `tile`: the preselection of fields is the same as in `m4opt schedule` with fields being preselected independantly for each telescope of the network (will lead to superposition of preselected tiles). For a given number of tiles, will cover a smaller surface than the pixel method.
 
     ### Constraints:
@@ -709,6 +712,7 @@ def schedule_network(
             )
             all_footprints[mission.name] = footprints[mission.name]
 
+        preselection_diag = None
         if preselection_method == "tile":
             # use the same "tile" approach as the default `schedule`
             for mission in network:
@@ -732,74 +736,28 @@ def schedule_network(
                     n_fields[mission.name] = len(target_coords[mission.name])
         else:
             pix_prob = np.asarray(skymap_flat_full["PROB"])
-            counts = np.zeros(len(pix_prob), dtype=np.int32)
-            mask = np.zeros(len(pix_prob), dtype=bool)  # buffer used for tile erosion
-            edgeness = np.zeros(len(pix_prob), dtype=np.float32)
-
-            selected = {mission.name: [] for mission in network}
-
-            def tile_edgeness(fp, rim_frac):
-                """Trim the edges of a tile to allow for a smart(er) overlap weight"""
-                fp = np.asarray(fp)
-                rim_px = max(
-                    1, int(rim_frac * np.sqrt(len(fp)))
-                )  # scale acordingly to the used mission & skymap
-                nb = hp.get_all_neighbours(
-                    nside, fp, nest=True
-                )  # focus on neighboring pixels: try to fill the gaps
-                valid = nb >= 0
-                mask[fp] = True
-                depth = np.full(len(fp), rim_px, dtype=np.int16)
-                alive = np.ones(len(fp), dtype=bool)
-                for k in range(rim_px):
-                    inside = mask[np.where(valid, nb, 0)] & valid
-                    edge = alive & ~inside.all(axis=0)  # a un voisin hors tuile
-                    if not edge.any():
-                        break
-                    depth[edge] = k
-                    alive &= ~edge
-                    mask[fp[edge]] = False  # on rogne une couche
-                mask[fp] = False
-                return np.clip(1 - depth / rim_px, 0, 1).astype(np.float32)
-
-            def marginal_gain(fp):
-                fp = np.asarray(fp)
-                p, old = pix_prob[fp], counts[fp] > 0
-                return (
-                    p[~old].sum() + overlap_weight * (p[old] * edgeness[fp[old]]).sum()
-                )
-
-            heap = []
-            for mission in network:
-                for i, fp in enumerate(footprints[mission.name]):
-                    heapq.heappush(heap, (-marginal_gain(fp), mission.name, i))
-
-            n_covered_version = 0
-            gain_version = {}
-            full = set()
-
-            while heap and len(full) < len(network):
-                neg_gain, name, i = heapq.heappop(heap)
-                if name in full:
-                    continue
-                if gain_version.get((name, i), -1) != n_covered_version:
-                    gain_version[(name, i)] = n_covered_version
-                    heapq.heappush(heap, (-marginal_gain(footprints[name][i]), name, i))
-                    continue
-                if -neg_gain <= 0:
-                    break
-                selected[name].append(i)
-                fp_sel = np.asarray(footprints[name][i])
-                e = tile_edgeness(fp_sel, rim_frac=0.15)
-                edgeness[fp_sel] = np.where(
-                    counts[fp_sel] == 0, e, np.minimum(edgeness[fp_sel], e)
-                )
-                counts[fp_sel] += 1
-                n_covered_version += 1
-                if len(selected[name]) >= params[name].max_fields:
-                    full.add(name)
+            fps = {
+                m.name: [np.asarray(fp) for fp in footprints[m.name]] for m in network
+            }
+            selected, presel_info = preselect(
+                pix_prob,
+                fps,
+                {m.name: params[m.name].max_fields for m in network},
+                nside,
+                overlap_weight,
+            )
+            radius_px = hole_radius(fps)
+            preselection_diag = coverage_diagnostics(
+                pix_prob, fps, selected, nside, radius_px, presel_info["new_mass"]
+            )
+            preselection_diag["hole_radius_px"] = radius_px
+            preselection_diag["runtime_s"] = presel_info["runtime_s"]
             print(
-                f"Found best fields after {n_covered_version} iterations, covering {np.count_nonzero(counts)} pixels"
+                f"Preselected {sum(map(len, selected.values()))} fields "
+                f"in {presel_info['runtime_s']:.2f} s, "
+                f"covering probability {preselection_diag['p_union']:.4f}; "
+                f"holes: reachable {preselection_diag['hole_mass_reachable']:.4f}, "
+                f"structural {preselection_diag['hole_mass_structural']:.4f}"
             )
             for mission in network:
                 good = np.array(sorted(selected[mission.name]), dtype=int)
@@ -1181,6 +1139,8 @@ def schedule_network(
                 )
 
             for mission_name, table in tables.items():
+                if preselection_diag is not None:
+                    table.meta["preselection"] = preselection_diag
                 table.write(
                     f"{schedule}_{mission_name}.ecsv",
                     format="ascii.ecsv",
