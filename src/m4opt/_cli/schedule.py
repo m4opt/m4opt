@@ -188,20 +188,20 @@ def schedule(
             "it grows the problem roughly quadratically",
         ),
     ] = 50,
-    prob_objective: Annotated[
+    max_prob: Annotated[
         float | None,
         typer.Option(
-            "--prob-objective",
+            "--max-prob",
             min=0,
             max=1,
             help="Maximize probability up to this fraction: the probability of "
             "the pixels outside this credible region is set to zero",
         ),
     ] = None,
-    area_objective: Annotated[
+    max_area: Annotated[
         PhysicalQuantity[u.physical.solid_angle] | None,
         typer.Option(
-            "--area-objective",
+            "--max-area",
             help="Maximize area up to this solid angle, e.g. '100 deg2': the "
             "probability of the pixels outside the most probable region of "
             "this area is set to zero",
@@ -319,7 +319,7 @@ def schedule(
                     "Pass --event-time instead."
                 ) from None
             event_time = Time(Time(gps_time, format="gps").utc, format="iso")
-        skymap_flat = cut_skymap(skymap_flat, prob_objective, area_objective)
+        skymap_flat = cut_skymap(skymap_flat, max_prob, max_area)
 
     with status("propagating orbit"):
         obstimes = event_time + np.arange(
@@ -837,8 +837,8 @@ def schedule(
                         "bandpass": visit_bandpasses,
                         "snr": snr,
                         "cutoff": cutoff,
-                        "prob_objective": prob_objective,
-                        "area_objective": area_objective,
+                        "max_prob": max_prob,
+                        "max_area": max_area,
                     },
                     "objective_value": objective_value,
                     "best_bound": model.best_bound if has_model else 0,
