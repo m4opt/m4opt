@@ -330,7 +330,7 @@ open-source scientific Python software development.
 .. _`CodeQL`: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/about-code-scanning-with-codeql
 .. _`ruff`: https://docs.astral.sh/ruff/
 .. _`GitHub-hosted runners`: https://docs.github.com/en/actions/using-github-hosted-runners
-.. _`Codecov`: https://codecov.io
+.. _`Codecov`: https://about.codecov.io
 .. _`GitHub releases`: https://github.com/m4opt/m4opt/releases
 .. _`PyPI`: https://pypi.org
 .. _`GitHub Insights`: https://github.com/m4opt/m4opt/pulse
