@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from astropy import units as u
 from astropy.table import QTable, unique
-from click import UsageError
+from typer._clic.exceptions import UsageError
 
 from ... import missions
 from .. import app

@@ -11,12 +11,12 @@ from astropy.coordinates import ICRS, Distance, SkyCoord
 from astropy.table import QTable, vstack
 from astropy.time import Time
 from astropy_healpix import HEALPix
-from click import UsageError
 from docplex.mp.progress import ProgressData, ProgressDataRecorder
 from ligo.skymap import distance
 from ligo.skymap.bayestar import rasterize
 from ligo.skymap.io import read_sky_map
 from scipy import stats
+from typer._click.exceptions import UsageError
 
 from .. import __version__, missions
 from ..dynamics import nominal_roll
