@@ -318,7 +318,7 @@ def schedule(
 
         # The row of the grid is the mission's own name for the field. A
         # mission that numbers its fields leaves gaps, masked out of the grid
-        # and dropped here so that everything below is dense.
+        # and dropped here so that everything below is sparse.
         keep = ~target_coords.mask
         field_ids = np.arange(len(target_coords))[keep]
         target_coords = target_coords.unmasked[keep]
