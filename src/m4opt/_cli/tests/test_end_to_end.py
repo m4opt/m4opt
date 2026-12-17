@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 from astropy import units as u
 from astropy.table import QTable, unique
-from typer._click.exceptions import UsageError
 
 from ... import missions
 from .. import app
@@ -191,15 +190,17 @@ def test_event_time_required_when_absent_from_sky_map(
     skymap_without_gps_time, ecsv_path, run_cli
 ):
     """A sky map with no trigger time says how to supply one."""
-    with pytest.raises(UsageError, match="--event-time"):
-        run_cli(
-            app,
-            "schedule",
-            skymap_without_gps_time,
-            ecsv_path,
-            "--mission=uvex",
-            "--exptime-min=300s",
-        )
+    result = run_cli(
+        app,
+        "schedule",
+        skymap_without_gps_time,
+        ecsv_path,
+        "--mission=uvex",
+        "--exptime-min=300s",
+    )
+    # A usage error exits with status 2 after printing its message.
+    assert result.exit_code == 2
+    assert "--event-time" in result.output
 
 
 def test_event_time_option_supplies_the_trigger_time(
