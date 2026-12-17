@@ -351,7 +351,9 @@ def schedule(
         )
 
         # Discard fields that are not observable.
-        good = np.asarray([len(intervals) > 0 for intervals in observable_intervals])
+        good = np.asarray(
+            [len(intervals) > 0 for intervals in observable_intervals], dtype=bool
+        )
         observable_intervals = observable_intervals[good]
         target_coords = target_coords[good]
         field_ids = field_ids[good]
