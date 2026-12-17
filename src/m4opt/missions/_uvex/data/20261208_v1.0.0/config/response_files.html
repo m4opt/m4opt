@@ -68,11 +68,11 @@ tr:hover td {
 <body>
 <div class="container">
 <h1>UVEX Response File Configuration</h1>
-<p class="info">Configuration Type: Public v1.0 configuration. Identical to response_files_v0.8.1.json except that THROUGHPUT_SCALE_FACTOR is 0.8 rather than 1.0, de-rating the FUV, NUV and LSS bandpasses by 20% for public release.</p>
+<p class="info">Configuration Type: Public v1.0 configuration. Identical to response_files_v0.8.1.json except that THROUGHPUT_SCALE_FACTOR is 0.8 rather than 1.0, de-rating the FUV, NUV and LSS bandpasses by 20% for public release.<br>CALDB Version: 20261208_v1.0.0</p>
 <h2>UVEX Overview</h2>
 <table>
 <tr><th>Entry</th><th>Description</th><th>Type</th><th>Source</th><th>Value</th></tr>
-<tr><td>EPD</td><td>Entrance Pupil Diameter (cm)</td><td>By design</td><td>Optical Model</td><td>75</td></tr>
+<tr><td>EPD</td><td>Entrance Pupil Diameter (cm)</td><td>By Design</td><td>Optical Model</td><td>75</td></tr>
 <tr><td>N_PIXELS</td><td>Number of pixels along each edge of the 4k x 4k detectors</td><td>By Design</td><td>CMOS Description</td><td>4096</td></tr>
 <tr><td>PIXEL_UM</td><td>UVEX physical pixel size (microns)</td><td>By Design</td><td>CMOS Description</td><td>10</td></tr>
 <tr><td>PLATE_SCALE</td><td>UVEX Imager Plate Scale (arcsec / pixel)</td><td>By Design</td><td>Optical Design</td><td>1.03</td></tr>
@@ -89,11 +89,14 @@ tr:hover td {
 <tr><th>Entry</th><th>Description</th><th>Type</th><th>Source</th><th>Value</th></tr>
 <tr><td>geometry_slit_length</td><td>UVEX LSS slit length (arcsec)</td><td>By Design</td><td>Instrument Design</td><td>3600</td></tr>
 <tr><td>geometry_slit_width</td><td>UVEX LSS slit width (arcsec)</td><td>By Design</td><td>Instrument Design</td><td>2</td></tr>
-<tr><td>geometry_slit_xy</td><td>UVEX LSS slit position relative to boresight (x,y in arcsec)</td><td>By Design</td><td>Instrument Design</td><td>12600,0</td></tr>
+<tr><td>geometry_slit_xy</td><td>UVEX LSS slit position relative to boresight (x,y in arcsec)</td><td>By Design</td><td>Instrument Design</td><td>[12600, 0]</td></tr>
+<tr><td>geometry_im_xy</td><td>UVEX imager center position relative to boresight (x,y in arcsec). Same field frame as slit_xy: +X points from the imager toward the LSS slit.</td><td>By Design</td><td>Optical Model</td><td>[-1800, 0]</td></tr>
+<tr><td>geometry_fov_roll</td><td>Roll of the telescope Field of View relative to the observatory frame (deg). A roll of +11 deg means the telescope FoV +Y axis is rotated away from the +Y observatory Y-axis in the direction of the +X observatory axis.</td><td>By Design</td><td>Instrument Design</td><td>11</td></tr>
 <tr><td>geometry_im_gap_x</td><td>Gap between imager detectors in the X direction (mm)</td><td>By Design</td><td>Instrument Design</td><td>4.05</td></tr>
 <tr><td>geometry_im_gap_y</td><td>Gap between imager detectors in the Y direction (mm)</td><td>By Design</td><td>Instrument Design</td><td>2.55</td></tr>
-<tr><td>geometry_lss_gap_x</td><td>Gap between LSS detectors in the X direction (mm)</td><td>By Design</td><td>Instrument Design</td><td>0.616</td></tr>
-<tr><td>geometry_lss_xy1</td><td>Position of the LSS-short detector in the LSS plane (x,y in mm)</td><td>By Design</td><td>Instrument Design</td><td>-5.874,0.0</td></tr>
+<tr><td>geometry_lss_gap_x</td><td>Gap between LSS detectors in the X direction (mm)</td><td>By Design</td><td>Instrument Design</td><td>0.666</td></tr>
+<tr><td>geometry_lss_offset</td><td>Number of pixels offset onto the detector for 115-nm photons</td><td>By Design</td><td>Instrument Design</td><td>20</td></tr>
+<tr><td>geometry_lss_xy1</td><td>Position of the LSS-short detector in the LSS plane (x,y in mm)</td><td>By Design</td><td>Instrument Design</td><td>[-5.874, 0.0]</td></tr>
 <tr><td>optics</td><td>JPL 24 nm MgF2 / Al mirror coating reflectivity model</td><td>model</td><td>jpl_24nm_mgf2_al</td><td>optics/response_files/optics_jpl_24nmMgF2Al_model.dat</td></tr>
 <tr><td>fuv_detector</td><td>JPL 7-layer coating with a band center at 150 nm, dated 2025-05-22</td><td>model</td><td>jpl_150nmcenter_detector_20250522</td><td>fuv_detector/response_files/fuv_detector_150nmcenter_detector_20250522.dat</td></tr>
 <tr><td>nuv_detector</td><td>JPL single-layer HfO2 anti-reflection coating</td><td>model</td><td>jpl_single_layer_HfO2</td><td>nuv_detector/response_files/nuv_detector_jpl_single_layer_HfO2.dat</td></tr>
@@ -102,6 +105,7 @@ tr:hover td {
 <tr><td>lss_blaze</td><td>LSS grating blaze / first-order diffraction efficiency, ported from v0.8.1 uvex-mission (zeiss spectrometer setup)</td><td>model</td><td>zeiss</td><td>lss_blaze/response_files/lss_blaze_zeiss.dat</td></tr>
 <tr><td>lss_detector</td><td>LSS spectrometer detector response (graded-overcoat tapered QE, detector coating and QE combined), ported from v0.8.1 uvex-mission; &#x27;response&#x27; is the nominal curve and &#x27;lyman&#x27; the Lyman-alpha-specific response</td><td>model</td><td>graded_overcoat_00nm</td><td>response: lss_detector/response_files/lss_detector_graded_overcoat.dat<br>lyman: lss_detector/response_files/lss_detector_graded_overcoat_lyman.dat</td></tr>
 <tr><td>lss_dispersion</td><td>LSS wavelength dispersion / resolution mapping (WAVE, YPOS, DISPERSION nm/pix, SLIT WIDTH, RESOLUTION), stored as a verbatim pass-through of the v0.8.1 uvex-mission file for downstream wavelength-solution use; not a multiplicative bandpass component</td><td>model</td><td>UVEXS_Spectral_Resolution_R2000 (zeiss / R2000 setup)</td><td>lss_dispersion/response_files/lss_dispersion_R2000.txt</td></tr>
+<tr><td>lss_lya_dispersion</td><td>LSS relative dispersion of Lyman-alpha photons (issue #78): a unit first-order line at 1216 AA, a 6% second-order line at 2432 AA, and a 1e-4 per AA between-orders scattering floor, on a 1000-4000 AA grid in 1 AA steps, all relative to the first-order grating efficiency. A per-AA density, not a throughput: multiplied onto the Lyman-alpha bandpass to spread the line across the spectrum</td><td>model</td><td>uvex-mission lyman.build_lya_background (first order 1.0, second order 0.06, continuum 1e-4 per AA)</td><td>lss_lya_dispersion/response_files/lss_lya_dispersion.dat</td></tr>
 <tr><td>contamination_fuv</td><td>Contamination transmission losses along the FUV optical path (OTA mirrors, dichroic, detector surface) at end of life, ported from the v0.8.1 uvex-mission model: exp(-absorption_coeff * effective_thickness)</td><td>model</td><td>uvex_mission_v0.8.1</td><td>contamination/response_files/contamination_v0.8.1_fuv_eol.dat</td></tr>
 <tr><td>contamination_nuv</td><td>Contamination transmission losses along the NUV optical path (OTA mirrors, dichroic, detector surface) at end of life, ported from the v0.8.1 uvex-mission model: exp(-absorption_coeff * effective_thickness)</td><td>model</td><td>uvex_mission_v0.8.1</td><td>contamination/response_files/contamination_v0.8.1_nuv_eol.dat</td></tr>
 <tr><td>contamination_lss</td><td>Contamination transmission losses along the LSS optical path (OTA + relay mirrors, grating, detector surface) at end of life, ported from the v0.8.1 uvex-mission model: exp(-absorption_coeff * effective_thickness)</td><td>model</td><td>uvex_mission_v0.8.1</td><td>contamination/response_files/contamination_v0.8.1_lss_eol.dat</td></tr>

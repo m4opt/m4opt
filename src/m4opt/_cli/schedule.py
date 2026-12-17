@@ -11,12 +11,12 @@ from astropy.coordinates import ICRS, Distance, SkyCoord
 from astropy.table import QTable, vstack
 from astropy.time import Time
 from astropy_healpix import HEALPix
-from click import UsageError
 from docplex.mp.progress import ProgressData, ProgressDataRecorder
 from ligo.skymap import distance
 from ligo.skymap.bayestar import rasterize
 from ligo.skymap.io import read_sky_map
 from scipy import stats
+from typer._click.exceptions import UsageError
 
 from .. import __version__, missions
 from ..dynamics import nominal_roll
@@ -332,7 +332,7 @@ def schedule(
 
         # The row of the grid is the mission's own name for the field. A
         # mission that numbers its fields leaves gaps, masked out of the grid
-        # and dropped here so that everything below is dense.
+        # and dropped here so that everything below is sparse.
         keep = ~target_coords.mask
         field_ids = np.arange(len(target_coords))[keep]
         target_coords = target_coords.unmasked[keep]
@@ -365,7 +365,9 @@ def schedule(
         )
 
         # Discard fields that are not observable.
-        good = np.asarray([len(intervals) > 0 for intervals in observable_intervals])
+        good = np.asarray(
+            [len(intervals) > 0 for intervals in observable_intervals], dtype=bool
+        )
         observable_intervals = observable_intervals[good]
         target_coords = target_coords[good]
         field_ids = field_ids[good]

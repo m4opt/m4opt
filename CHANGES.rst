@@ -14,6 +14,8 @@ Changes
   has reached it. Repeating ``--exptime-min`` now floors each bandpass
   separately in this mode as well.
 
+- Update vendored UVEX response files to version 20261208_v1.0.0.
+
 4.0.1 (2026-11-13)
 ==================
 

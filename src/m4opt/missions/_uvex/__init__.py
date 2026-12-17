@@ -22,24 +22,24 @@ from ...synphot.background import GalacticBackground, ZodiacalBackground
 from .._core import Mission
 from . import data
 
-_data_path = resources.files(data) / "20260924_v0.1e"
+_data_path = resources.files(data) / "20261208_v1.0.0"
 with (_data_path / "config" / "response_files.json").open() as f:
     _json_data = json.load(f)
 
-_angular_pixel_size = float(_json_data["uvex"]["PLATE_SCALE"]["value"]) * u.arcsec
+_angular_pixel_size = _json_data["uvex"]["PLATE_SCALE"]["value"] * u.arcsec
 """Linear extent of one imager pixel in length units"""
 
-_linear_pixel_size = float(_json_data["uvex"]["PIXEL_UM"]["value"]) * u.micron
+_linear_pixel_size = _json_data["uvex"]["PIXEL_UM"]["value"] * u.micron
 """Linear extent of one imager pixel in angle units"""
 
-_chip_angle = float(_json_data["uvex"]["N_PIXELS"]["value"]) * _angular_pixel_size
+_chip_angle = _json_data["uvex"]["N_PIXELS"]["value"] * _angular_pixel_size
 """Linear extent of one imager chip in angular units"""
 
 _chip_gap_length = (
     np.asarray(
         [
-            float(_json_data["geometry"]["im_gap_x"]["value"]),
-            float(_json_data["geometry"]["im_gap_y"]["value"]),
+            _json_data["geometry"]["im_gap_x"]["value"],
+            _json_data["geometry"]["im_gap_y"]["value"],
         ]
     )
     * u.mm
@@ -62,19 +62,15 @@ if (_read_noise := _json_data["read_noise"]["fuv"]["value"]) != _json_data[
     raise NotImplementedError("Per-band values for read noise is not supported")
 
 _slit_x, _slit_y = (
-    float(_) * u.arcsec for _ in _json_data["geometry"]["slit_xy"]["value"].split(",")
+    _json_data["geometry"]["slit_xy"]["value"] * u.arcsec
+    - _json_data["geometry"]["im_xy"]["value"] * u.arcsec
 )
-# FIXME: There is a 0.5 deg offset between the imager FOV and the telescope
-# boresight which is not documented in response_files.json.
-#
-# See https://github.com/uvex-mission/uvex_response/issues/80.
-_slit_x += 0.5 * u.deg
 
 # FIXME: Refactor this into a property of a detector object for the LSS.
 uvex_lss_fov = RectangleSkyRegion(
     SkyCoord(_slit_x, _slit_y),
-    width=float(_json_data["geometry"]["slit_width"]["value"]) * u.arcsec,
-    height=float(_json_data["geometry"]["slit_length"]["value"]) * u.arcsec,
+    width=_json_data["geometry"]["slit_width"]["value"] * u.arcsec,
+    height=_json_data["geometry"]["slit_length"]["value"] * u.arcsec,
 )
 uvex_lss_fov.__doc__ = """The field of view of the UVEX Long Slit Spectrograph (LSS).
 
@@ -147,9 +143,9 @@ uvex = Mission(
         & MoonSeparationConstraint(25 * u.deg)
     ),
     detector=Detector(
-        npix=float(_json_data["uvex"]["NPIX_IMG"]["value"]),
+        npix=_json_data["uvex"]["NPIX_IMG"]["value"],
         plate_scale=np.square(_angular_pixel_size),
-        area=np.pi * np.square(0.5 * float(_json_data["uvex"]["EPD"]["value"]) * u.cm),
+        area=np.pi * np.square(0.5 * _json_data["uvex"]["EPD"]["value"] * u.cm),
         bandpasses={
             "FUV": SpectralElement.from_file(
                 str(_data_path / "etc" / "imager" / "fuv_bandpass.fits")
