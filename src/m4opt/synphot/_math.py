@@ -93,7 +93,11 @@ def countrate(
                 )
 
     def base_countrate_no_extinction(spectrum):
-        return (spectrum * bandpass).integrate(bandpass.waveset) / u.photon
+        # Integrate the signed integrand. synphot's integrate takes its absolute
+        # value, which is wrong for a term of a sum that is negative in places,
+        # such as each linear piece of the Galactic background.
+        wavelength = bandpass.waveset
+        return np.trapezoid((spectrum * bandpass)(wavelength), wavelength) / u.photon
 
     def base_countrate(spectrum):
         @np.vectorize(otypes=[float])

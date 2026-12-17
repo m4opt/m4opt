@@ -10,6 +10,12 @@ Changes
 
 - Update vendored UVEX response files to version 20261208_v1.0.0.
 
+- Fix the count rate of a spectrum that is a sum of terms, any of which is
+  negative at some wavelengths in the bandpass. Each term was integrated in
+  absolute value, which overestimated the Galactic ultraviolet background by
+  up to a factor of 3 in the ULTRASAT NUV band, 1.4 in the UVEX NUV band, and
+  1.1 in the UVEX FUV band.
+
 4.0.1 (2026-11-13)
 ==================
 

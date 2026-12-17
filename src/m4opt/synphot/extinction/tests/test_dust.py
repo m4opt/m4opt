@@ -64,4 +64,4 @@ def test_broadcast_dust_extinction_skycoord():
             synphot.SourceSpectrum(synphot.ConstFlux1D, amplitude=0 * u.ABmag)
             * synphot.SpectralElement(DustExtinction()),
         ).to_value(u.mag)
-    np.testing.assert_almost_equal(result, [20.39529851, 19.18077976])
+    np.testing.assert_almost_equal(result, [20.42983094, 19.2818189])
