@@ -34,15 +34,16 @@ def read_extinction_model(
 
 
 def AtmosphericExtinction(site: ExtinctionModelName, airmass: float | None = None):
-    """Atmospheric extinction.
+    """
+    Atmospheric extinction.
 
     Parameters
     ----------
-    site:
+    site
         The name of the site from which to use atmospheric extinction data.
         This can be any site
         :doc:`supported by the specreduce package <specreduce:extinction>`.
-    airmass:
+    airmass
         Airmass.
 
     Examples
