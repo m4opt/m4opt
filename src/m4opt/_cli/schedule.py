@@ -388,20 +388,20 @@ def schedule(
             rolls = nominal_roll(observer_locations[0], target_coords, event_time)
         footprints = footprint_healpix(hpx, mission.fov, target_coords, rolls)
 
-        # Consider only the most probable fields.
-        n_fields = max_fields
-        if len(target_coords) > n_fields:
-            good = np.argpartition(
-                [-skymap_flat[footprint]["PROB"].sum() for footprint in footprints],
-                n_fields,
-            )[:n_fields]
-            target_coords = target_coords[good]
-            rolls = rolls[good]
-            footprints = footprints[good]
-            observable_intervals = observable_intervals[good]
-            field_ids = field_ids[good]
-        else:
-            n_fields = len(target_coords)
+        # Consider only the most probable fields, and never a field with zero
+        # probability (e.g. outside the region kept by --max-prob/--max-area).
+        field_probs = np.asarray(
+            [skymap_flat[footprint]["PROB"].sum() for footprint in footprints]
+        )
+        good = np.flatnonzero(field_probs > 0)
+        if len(good) > max_fields:
+            good = good[np.argpartition(-field_probs[good], max_fields)[:max_fields]]
+        n_fields = len(good)
+        target_coords = target_coords[good]
+        rolls = rolls[good]
+        footprints = footprints[good]
+        observable_intervals = observable_intervals[good]
+        field_ids = field_ids[good]
 
         # Throw away pixels that are not contained in any fields.
         good = (
