@@ -89,7 +89,8 @@ def AtmosphericExtinction(site: ExtinctionModelName, airmass: float | None = Non
     >>> from astropy.time import Time
     >>> from m4opt.synphot import observing
     >>> extinction = AtmosphericExtinction("kpno")  # doctest: +REMOTE_DATA
-    >>> with observing(EarthLocation.of_site("Kitt Peak"), SkyCoord.from_name("NGC 4993"), Time("2017-08-17")):  # doctest: +REMOTE_DATA
+    >>> ngc4993 = SkyCoord(197.448711984, -23.38397612351, unit="deg")
+    >>> with observing(EarthLocation.of_site("Kitt Peak"), ngc4993, Time("2017-08-17")):  # doctest: +REMOTE_DATA
     ...     extinction(5000 * u.angstrom)
     <Quantity 0.73398752>
     """
