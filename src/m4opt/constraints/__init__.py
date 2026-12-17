@@ -16,9 +16,11 @@ from ._positional import (
     EclipticLatitudeConstraint,
     HelioeclipticLongitudeConstraint,
     HourAngleConstraint,
+    NominalRollConstraint,
     RightAscensionConstraint,
 )
 from ._radiation import RadiationBeltConstraint
+from ._zodiacal import ZodiacalBackgroundConstraint
 
 __all__ = (
     "AirmassConstraint",
@@ -37,7 +39,9 @@ __all__ = (
     "LogicalNotConstraint",
     "LogicalOrConstraint",
     "MoonSeparationConstraint",
+    "NominalRollConstraint",
     "RadiationBeltConstraint",
     "RightAscensionConstraint",
     "SunSeparationConstraint",
+    "ZodiacalBackgroundConstraint",
 )

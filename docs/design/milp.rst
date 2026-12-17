@@ -55,7 +55,7 @@ Parameters
 - :math:`\left(\alpha_{jm}\right)_{j \in J, m \in M}`: start time of observable segment :math:`m` of reference field :math:`j`
 - :math:`\left(\omega_{jm}\right)_{j \in J, m \in M}`: end time of observable segment :math:`m` of reference field :math:`j`
 - :math:`\epsilon`: exposure time
-- :math:`\gamma`: cadence, time between visits
+- :math:`\gamma`: cadence, minimum time between visits
 - :math:`\beta`: delay from event time to start of observations
 - :math:`\delta`: deadline from event time to end of last observation
 
@@ -109,12 +109,10 @@ For fields that have more than one observable segment (:math:`{n_M}_j > 1`), we 
 
 .. math::
     :label: fixed-exptime-constraint-for-many
-    :no-wrap:
 
-    \begin{eqnarray}
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &=& 1 \;\Rightarrow\; \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2, \\
-    \sum_m s_{jkm} &\geq& 1
-    \end{eqnarray}
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + \epsilon / 2 \leq t_{jk} \leq \omega_{jm} - \epsilon / 2,
+
+    \sum_m s_{jkm} &\geq 1
 
 Cuts
 """"
@@ -136,10 +134,43 @@ Maximize the sum of the probability of all of the pixels that are contained with
 
     \sum_{i \in I} \rho_i p_i
 
-Problem 2: Variable exposure time
+Problem 2: Filter changes with fixed exposure time
+--------------------------------------------------
+
+In this variation, we enforce that every field must be visited for the :math:`k`\ th time before any field is visited for the :math:`(k + 1)`\ th time to allow for length filter changes to occur between visits. The exposure time is fixed for all fields and visits.
+
+MILP problem formulation
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Constraints
+"""""""""""
+
+The constraints are slightly different:
+
+**Depth.** Same as above.
+
+**Cadence.** Same as above.
+
+**No overlap.** This is similar to Equation :eq:`fixed-exptime-constraint-no-overlap`, but is broken down into two cases with slightly different left-hand sides. The first case is one sided, so unlike the second it does not relax away once its right-hand side drops to zero; it must instead fall all the way to :math:`-(\delta-\beta)`, the most negative that either visit time can be relative to the other, whenever a field is unselected.
+
+.. math::
+    :label: filter-change-constraint-no-overlap
+
+    \forall j \neq j',\; k > 1 :\quad t_{jk} - t_{j^\prime, k-1} &\geq \left(\sigma_{jj^\prime} + \epsilon + \delta - \beta\right) \left( r_j + r_{j^\prime} - 1\right) - \left(\delta - \beta\right)
+
+    \forall j \neq j',\; k :\quad \left|t_{jk} - t_{j^\prime k}\right| &\geq \left(\sigma_{jj^\prime} + \epsilon\right) \left( r_j + r_{j^\prime} - 1\right)
+
+**Field of regard.** Same as above.
+
+Objective
+"""""""""
+
+Same as above.
+
+Problem 3: Variable exposure time
 ---------------------------------
 
-In this variation, we have a sky map of the exposure time required to detect the source as a function of its position on the sky. We permit the exposure time to vary for each field. A given pixel counts toward the objective value only if the exposure time of a field that contains that pixel exceeds the pixel's exposure time.
+In this variation of Problem 1, we have a sky map of the exposure time required to detect the source as a function of its position on the sky. We permit the exposure time to vary for each field. A given pixel counts toward the objective value only if the exposure time of a field that contains that pixel exceeds the pixel's exposure time.
 
 MILP problem formulation
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -204,12 +235,10 @@ For fields that have more than one observable segment:
 
 .. math::
     :label: variable-exptime-constraint-for-many
-    :no-wrap:
 
-    \begin{eqnarray}
-    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &=& 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2, \\
-    \sum_m s_{jkm} &\geq& 1
-    \end{eqnarray}
+    \forall j ,\; k \;, m \mid {n_M}_j > 1 :\quad s_{jkm} &= 1 \;\Rightarrow\; \alpha_{jm} + e_j / 2 \leq t_{jk} \leq \omega_{jm} - e_j / 2,
+
+    \sum_m s_{jkm} &\geq 1
 
 Additional cuts
 """""""""""""""
@@ -218,19 +247,17 @@ Additional cuts
 
 .. math::
     :label: variable-exptime-cut-total-time
-    :no-wrap:
 
-    \begin{eqnarray}
-    \sum_{j \in J} r_j &\leq& \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K} \\
-    \sum_{j \in J} e_j &\leq& \frac{\delta - \beta}{n_K}
-    \end{eqnarray}
+    \sum_{j \in J} r_j &\leq \frac{\delta - \beta}{\epsilon_\mathrm{min} n_K}
+
+    \sum_{j \in J} e_j &\leq \frac{\delta - \beta}{n_K}
 
 Objective
 """""""""
 
 Same as above.
 
-Problem 3: Variable exposure time with prior distribution of absolute magnitude
+Problem 4: Variable exposure time with prior distribution of absolute magnitude
 -------------------------------------------------------------------------------
 
 In this variation, we don't know the precise absolute magnitude :math:`X` of the source. In the case of kilonovae, our prior knowledge about the absolute magnitude is scant; for the sake of mathematical convenience, we assume that the absolute magnitude has a normal distribution, :math:`X \sim~ \mathcal{N}[\mu_X, \sigma_X]`. We need to compute the distribution of *apparent* magnitudes :math:`x` in order to determine the probability of detection as a function of exposure time for each pixel.
@@ -246,23 +273,19 @@ We calculate the mean :math:`m` and standard deviation :math:`s` from :math:`\mu
 
 .. math::
     :label: log-distance-parameters
-    :no-wrap:
 
-    \begin{eqnarray}
-    \mu_{\ln r} &=& \ln m - \frac{1}{2} \ln \left(1 + \frac{s^2}{m^2}\right) \\
-    {\sigma_{\ln r}}^2 &=& \ln \left(1 + \frac{s^2}{m^2}\right).
-    \end{eqnarray}
+    \mu_{\ln r} &= \ln m - \frac{1}{2} \ln \left(1 + \frac{s^2}{m^2}\right)
+
+    {\sigma_{\ln r}}^2 &= \ln \left(1 + \frac{s^2}{m^2}\right).
 
 The logarithm of the distance then has the distribution :math:`\ln r \sim \mathcal{N}[\mu_{\ln r}, \sigma_{\ln r}]`. The apparent magnitude is related to the absolute magnitude through :math:`x = X + 5 \log_{10} r + 25`, assuming that :math:`r` is in the units of Mpc. Therefore the apparent magnitude has the distribution :math:`x \sim \mathcal{N}[\mu_x, \sigma_x]`, with
 
 .. math::
     :label: appmag-parameters
-    :no-wrap:
 
-    \begin{eqnarray}
-    \mu_x &=& \mu_X + \left(\frac{5}{\ln 10}\right) \mu_{\ln r} + 25 \\
-    {\sigma_x}^2 &=& {\sigma_{X}}^2 + \left(\frac{5}{\ln 10}\right)^2 {\sigma_{\ln r}}^2.
-    \end{eqnarray}
+    \mu_x &= \mu_X + \left(\frac{5}{\ln 10}\right) \mu_{\ln r} + 25
+
+    {\sigma_x}^2 &= {\sigma_{X}}^2 + \left(\frac{5}{\ln 10}\right)^2 {\sigma_{\ln r}}^2.
 
 With this Gaussian distribution of apparent magnitudes, we can now calculate the detection efficiency for each pixel: the probability that we detect the source assuming that the source is in that pixel, as a function of exposure time. For the purpose of implementation of this function in a MILP, we approximate it with a piecewise linear function.
 

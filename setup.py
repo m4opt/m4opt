@@ -1,4 +1,9 @@
-from extension_helpers import get_extensions
+from sys import version_info
+
 from setuptools import setup
 
-setup(ext_modules=get_extensions("src"))
+setup(
+    options={
+        "bdist_wheel": {"py_limited_api": f"cp{version_info.major}{version_info.minor}"}
+    }
+)
