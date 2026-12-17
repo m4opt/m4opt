@@ -5,7 +5,6 @@ import numpy as np
 from astropy import units as u
 from astropy.utils.data import download_file
 from dust_extinction.parameter_averages import G23
-from extrinsic import Asinh, Extrinsic, ExtrinsicModel, Grid, Variable
 
 try:
     frozendict  # noqa: B018
@@ -20,7 +19,7 @@ with warnings.catch_warnings():
     from dustmaps.planck import PlanckGNILCQuery
 from synphot.spectrum import BaseSpectrum, SpectralElement
 
-from .._extrinsic import error
+from .._extrinsic import Extrinsic, ExtrinsicModel, Grid, Variable
 
 reddening_law = G23()
 
@@ -46,9 +45,7 @@ EBV = Variable(
     # what is interpolated, is nearly straight. Asinh spacing resolves the
     # small reddenings that almost every sightline has while still reaching
     # the largest; a linear width of 3 sits in a broad optimum.
-    grid=Grid(0, _EBV_MAX, 128, Asinh(3)),
-    description="Reddening color excess, E(B-V), along the line of sight.",
-    missing=error,
+    grid=Grid(0, _EBV_MAX, 128, width=3),
 )
 """Reddening of the target from the Planck GNILC dust map."""
 

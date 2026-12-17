@@ -5,10 +5,9 @@ from astropy import units as u
 from astropy.coordinates import AltAz
 from astropy.table import Table
 from astropy.utils.data import download_file
-from extrinsic import Extrinsic, ExtrinsicModel, Grid, Variable
 from synphot.spectrum import BaseSpectrum, Empirical1D, SpectralElement
 
-from .._extrinsic import State, error
+from .._extrinsic import Extrinsic, ExtrinsicModel, Grid, State, Variable
 
 try:
     frozendict  # noqa: B018
@@ -41,8 +40,6 @@ AIRMASS = Variable(
     # Extinction is exponential in airmass, so the logarithm that is
     # interpolated is nearly straight in it and a linear grid suffices.
     grid=Grid(1, _MAX_AIRMASS, 16),
-    description="Airmass of the line of sight.",
-    missing=error,
 )
 """Airmass of the target, from its altitude above the observer's horizon."""
 

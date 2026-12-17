@@ -10,10 +10,11 @@ Changes
 
 - Update vendored UVEX response files to version 20261208_v1.0.0.
 
-- Compute count rates with the extrinsic package, which factors the spectrum
-  into terms and tabulates each over the observing-context variables that it
-  depends on. Count rates of spectra that combine dust with other effects now
-  take a fraction of the time.
+- Generalize the factoring of count rates. Model parameters that depend on
+  the observing state are declared as ``Extrinsic`` parameters bound to shared
+  variables, and the spectrum is expanded into terms whose integrals are each
+  tabulated over only their own variables. Count rates of spectra that combine
+  dust with other effects take a fraction of the time.
 
 - Add ``AtmosphericExtinction``, whose airmass comes from the observing
   context.
