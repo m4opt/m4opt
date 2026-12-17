@@ -111,4 +111,6 @@ def test_terms_negative_in_the_bandpass():
     falling = synphot.SourceSpectrum(Linear1D(-slope, 0.5 + slope * pivot))
     total = synphot.SourceSpectrum(synphot.ConstFlux1D, amplitude=1)
 
-    assert u.allclose(countrate(rising + falling, bandpass), countrate(total, bandpass))
+    result = countrate(rising + falling, bandpass)
+    assert result.unit == 1 / (u.s * u.cm**2)
+    assert u.allclose(result, countrate(total, bandpass))

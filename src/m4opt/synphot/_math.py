@@ -97,7 +97,9 @@ def countrate(
         # value, which is wrong for a term of a sum that is negative in places,
         # such as each linear piece of the Galactic background.
         wavelength = bandpass.waveset
-        return np.trapezoid((spectrum * bandpass)(wavelength), wavelength) / u.photon
+        return (
+            np.trapezoid((spectrum * bandpass)(wavelength), wavelength) / u.photon
+        ).to(count_rate_unit)
 
     def base_countrate(spectrum):
         @np.vectorize(otypes=[float])
