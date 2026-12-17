@@ -1,11 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
 from astropy.coordinates import EarthLocation, SkyCoord
-from astropy.modeling import Model
+from astropy.modeling import Parameter
 from astropy.time import Time
-from astropy.utils.state import ScienceState
+from extrinsic import Achromatic, Extrinsic, Variable, using
 
 error = """\
 Unknown target. Please evaluate the model by providing the position and \
@@ -18,80 +18,77 @@ observing time in a `with:` statement, like this:
 
 @dataclass
 class State:
+    """Where and when targets are observed: the context for extrinsic variables."""
+
     observer_location: EarthLocation
     target_coord: SkyCoord
     obstime: Time
 
 
-class state(ScienceState):
-    """Context manager for global target coordinates and observing time."""
+def observing(observer_location: EarthLocation, target_coord: SkyCoord, obstime: Time):
+    """
+    Evaluate models for targets observed from a location at a time.
 
-    _value: State | None = None
+    Within the ``with`` block, models whose parameters depend on where and when
+    targets are observed take their values from these arguments, which must
+    broadcast against each other.
+
+    Parameters
+    ----------
+    observer_location
+        Location of the observer.
+    target_coord
+        Coordinates of the targets.
+    obstime
+        Time of the observations.
+
+    Returns
+    -------
+    contextlib.AbstractContextManager
+        Context manager that makes the observing state apply.
+    """
+    np.broadcast_shapes(
+        *(arg.shape for arg in (observer_location, target_coord, obstime))
+    )
+    return using(State(observer_location, target_coord, obstime))
+
+
+class ExtrinsicScaleFactor(Achromatic):
+    """
+    Scale factor for spectral models that depend only on extrinsic parameters.
+
+    Subclasses implement :meth:`at`. Each instance is its own variable, so it
+    is computed once per observing state however many models use it.
+    """
+
+    scale = Extrinsic()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.scale.variable = Variable(
+            type(self).__name__, resolve=self._resolve, missing=error
+        )
+
+    def _resolve(self, state: State):
+        return self.at(state.observer_location, state.target_coord, state.obstime)
 
     @staticmethod
-    def validate(value):
-        if value is None:
-            raise ValueError(error)
-        # Check that observing state elements are broadcastable to a common shape
-        np.broadcast_shapes(
-            *(
-                arg.shape
-                for arg in (value.observer_location, value.target_coord, value.obstime)
-            )
-        )
-        return value
-
-
-def observing(*args, **kwargs):
-    return state.set(State(*args, **kwargs))
-
-
-class ScaleFactor(ABC, Model):
-    """Scale factor for spectral models that depend only on extrinsic parameters."""
-
-    n_inputs = 1
-    n_outputs = 1
-
-    @property
-    @abstractmethod
-    def value(self) -> float:
-        """Return the value of the scale factor."""
-        raise NotImplementedError
-
-    def __call__(self, x):
-        return self.evaluate(x)
-
-    def evaluate(self, x):
-        value = self.value
-        shape = np.broadcast_shapes(np.shape(value), np.shape(x))
-        return np.broadcast_to(value, shape)
-
-
-class ExtrinsicScaleFactor(ScaleFactor):
-    """Scale factor for spectral models that depend only on extrinsic parameters."""
+    def value(scale):
+        return scale
 
     @abstractmethod
     def at(
         self, observer_location: EarthLocation, target_coord: SkyCoord, obstime: Time
     ) -> float:
-        """Evaluate the scale factor at a particular observerd location, target coordinate, and time."""
+        """Evaluate the scale factor at a particular observer location, target coordinate, and time."""
         raise NotImplementedError
 
-    @property
-    def value(self) -> float:
-        obs = state.get()
-        return self.at(
-            observer_location=obs.observer_location,
-            target_coord=obs.target_coord,
-            obstime=obs.obstime,
-        )
 
+class TabularScaleFactor(Achromatic):
+    """Scale factor given explicitly, for example as an array over targets."""
 
-class TabularScaleFactor(ScaleFactor):
-    def __init__(self, array, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._value = array
+    scale = Parameter()
 
-    @property
-    def value(self):
-        return self._value
+    @staticmethod
+    def value(scale):
+        return scale
