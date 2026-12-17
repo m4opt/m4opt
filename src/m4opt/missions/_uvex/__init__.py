@@ -115,7 +115,9 @@ Example
     roll = obs["roll"].unmasked
 
     ax = plt.axes(
-        projection="astro zoom", center=SkyCoord.from_name("30 Dor"), radius="3 deg"
+        projection="astro zoom",
+        center=SkyCoord(84.67648916, -69.10090003, unit="deg"),  # 30 Dor
+        radius="3 deg",
     )
     for region in footprint(uvex_lss_fov, target_coord, roll):
         ax.add_patch(region.to_pixel(ax.wcs).as_artist())

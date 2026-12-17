@@ -137,7 +137,7 @@ class ZodiacalBackground:
     >>> from astropy.coordinates import EarthLocation, SkyCoord
     >>> from astropy.time import Time
     >>> loc = EarthLocation.from_geocentric(0 * u.m, 0 * u.m, 0 * u.m)
-    >>> coord = SkyCoord.from_name('NGC 4993')
+    >>> coord = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> time = Time('2017-08-17T12:41:04.4')
     >>> from m4opt.synphot import observing
     >>> with observing(observer_location=loc, target_coord=coord, obstime=time):

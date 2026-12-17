@@ -43,7 +43,7 @@ class LogicalAndConstraint(LogicalReductionConstraint):
     ...     AtNightConstraint.twilight_astronomical() &
     ...     SunSeparationConstraint(40 * u.deg))
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Rubin Observatory")
     >>> constraint(location, target, time)
     np.True_
@@ -82,7 +82,7 @@ class LogicalOrConstraint(LogicalReductionConstraint):
     ...     AtNightConstraint.twilight_astronomical() |
     ...     SunSeparationConstraint(40 * u.deg))
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Rubin Observatory")
     >>> constraint(location, target, time)
     np.True_
@@ -113,7 +113,7 @@ class LogicalNotConstraint(Constraint):
     >>> from m4opt.constraints import (AtNightConstraint, LogicalNotConstraint)
     >>> constraint = ~AtNightConstraint.twilight_astronomical()
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Rubin Observatory")
     >>> constraint(location, target, time)
     np.False_

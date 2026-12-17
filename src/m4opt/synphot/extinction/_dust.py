@@ -66,7 +66,8 @@ def DustExtinction(Ebv: float | None = None):
     >>> from astropy.time import Time
     >>> from m4opt.synphot import observing
     >>> extinction = DustExtinction()
-    >>> with observing(EarthLocation.of_site("Las Campanas Observatory"), SkyCoord.from_name("NGC 4993"), Time("2017-08-17")):
+    >>> ngc4993 = SkyCoord(197.448711984, -23.38397612351, unit="deg")
+    >>> with observing(EarthLocation.of_site("Las Campanas Observatory"), ngc4993, Time("2017-08-17")):
     ...     extinction(10 * u.micron)
     <Quantity 0.9748155>
     """
