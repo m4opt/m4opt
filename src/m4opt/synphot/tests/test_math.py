@@ -4,6 +4,7 @@ import numpy as np
 import synphot
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
+from astropy.modeling.models import Linear1D
 from astropy.time import Time
 
 from .._extrinsic import observing
@@ -98,3 +99,18 @@ def test_dust_interpolation_ignores_the_other_targets():
 def _batch_countrate(location, coord, spectrum, bandpass):
     with observing(location, coord, OBSTIME):
         return countrate(spectrum, bandpass).value
+
+
+def test_terms_negative_in_the_bandpass():
+    """The count rate of a sum is that of its total, whatever its terms' signs."""
+    bandpass = synphot.SpectralElement.from_filter("johnson_r")
+    pivot = bandpass.pivot().to_value(u.angstrom)
+    slope = 1e-2
+    # Each term is negative over half of the bandpass; together they are flat.
+    rising = synphot.SourceSpectrum(Linear1D(slope, 0.5 - slope * pivot))
+    falling = synphot.SourceSpectrum(Linear1D(-slope, 0.5 + slope * pivot))
+    total = synphot.SourceSpectrum(synphot.ConstFlux1D, amplitude=1)
+
+    result = countrate(rising + falling, bandpass)
+    assert result.unit == 1 / (u.s * u.cm**2)
+    assert u.allclose(result, countrate(total, bandpass))
