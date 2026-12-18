@@ -1,24 +1,276 @@
-from functools import reduce
-from operator import mul
+import operator
+from dataclasses import dataclass
+from math import prod
+from typing import Any
 
 import numpy as np
 import sympy
 from astropy import units as u
-from astropy.modeling import CompoundModel, Model
-from scipy.interpolate import interp1d
+from astropy.modeling import Model
+from astropy.modeling.functional_models import Const1D, Multiply, Scale
+from scipy.interpolate import RegularGridInterpolator
+from scipy.sparse.linalg import spsolve
 from synphot import SourceSpectrum, SpectralElement
 
-from ._extrinsic import ScaleFactor, state
-from .extinction._dust import DustExtinction, DustExtinctionForSkyCoord, dust_map
+from ._extrinsic import Grid, Variable, deferred_variables, evaluate_leaf
+
+# Operators of compound models, applied to their evaluated operands.
+_OPERATORS = {
+    "+": operator.add,
+    "-": operator.sub,
+    "*": operator.mul,
+    "/": operator.truediv,
+    "**": operator.pow,
+}
 
 
-class ModelSymbol(sympy.Dummy):
-    """A SymPy model to keep track of Astropy models in an expression."""
+def _unique(items):
+    return tuple(dict.fromkeys(items))
+
+
+def _variables(model: Model) -> tuple[Variable, ...]:
+    if getattr(model, "op", None) is None:
+        return _unique(deferred_variables(model).values())
+    return _unique((*_variables(model.left), *_variables(model.right)))
+
+
+def _evaluate(model: Model, x, values) -> np.ndarray:
+    op = getattr(model, "op", None)
+    if op is None:
+        return evaluate_leaf(model, x, values)
+    if op == "|":
+        return _evaluate(model.right, _evaluate(model.left, x, values), values)
+    if op in _OPERATORS:
+        return _OPERATORS[op](
+            _evaluate(model.left, x, values), _evaluate(model.right, x, values)
+        )
+    raise NotImplementedError(f"Don't know how to evaluate operator: {op}")
+
+
+class Factor(sympy.Dummy):
+    """
+    A part of a spectrum that is evaluated as a whole.
+
+    It is a leaf model, or a compound model whose operator does not distribute
+    over addition, such as a composition with ``|`` that redshifts a spectrum.
+    """
 
     def __new__(cls, model: Model):
-        obj = super().__new__(cls, name=repr(model), real=True)
+        obj = super().__new__(cls, model.name or type(model).__name__)
         obj.model = model
+        obj.variables = _variables(model)
+        obj.achromatic = getattr(model, "op", None) is None and getattr(
+            model, "achromatic", False
+        )
         return obj
+
+    def __call__(self, x, values):
+        return np.asarray(_evaluate(self.model, x, values), dtype=float)
+
+
+def _number(value) -> sympy.Expr:
+    value = float(value)
+    return sympy.Integer(int(value)) if value.is_integer() else sympy.Float(value)
+
+
+def _to_sympy(model: Model, cache: dict[int, sympy.Expr]) -> sympy.Expr:
+    if id(model) not in cache:
+        op = getattr(model, "op", None)
+        left: Any = getattr(model, "left", None)
+        right: Any = getattr(model, "right", None)
+        if op in ("+", "-", "*"):
+            expr = _OPERATORS[op](_to_sympy(left, cache), _to_sympy(right, cache))
+        elif (
+            op == "|"
+            and type(right) in (Scale, Multiply)
+            and np.ndim(right.factor.value) == 0
+        ):
+            # synphot scales a spectrum by a number this way.
+            expr = _to_sympy(left, cache) * _number(right.factor.value)
+        elif type(model) is Const1D and np.ndim(model.amplitude.value) == 0:
+            # Subclasses such as synphot's ConstFlux1D convert units, so only
+            # Const1D itself is a number.
+            expr = _number(model.amplitude.value)
+        else:
+            expr = Factor(model)
+        cache[id(model)] = expr
+    return cache[id(model)]
+
+
+@dataclass(frozen=True)
+class Term:
+    """
+    One term of a factored spectrum.
+
+    The term is ``number`` times the product of the achromatic factors
+    ``scalars`` times the integral of the product of the remaining factors,
+    ``kernel``. Each factor comes with an integer exponent.
+    """
+
+    number: float
+    scalars: tuple[tuple[Factor, int], ...]
+    kernel: tuple[tuple[Factor, int], ...]
+
+    @property
+    def variables(self) -> tuple[Variable, ...]:
+        """The variables that the integral of the kernel depends on."""
+        return _unique(v for f, _ in self.kernel for v in f.variables)
+
+
+def factorize(model: Model) -> list[Term]:
+    """
+    Expand a spectrum into a sum of terms that each depend on few variables.
+
+    Products of sums are multiplied out, and in each product the factors that
+    do not depend on wavelength are separated from those that are integrated.
+    The integral of each term then depends only on its own variables.
+    """
+    terms = []
+    for monomial in sympy.Add.make_args(sympy.expand(_to_sympy(model, {}))):
+        if monomial == 0:
+            continue
+        number, rest = monomial.as_coeff_Mul()
+        scalars: list[tuple[Factor, int]] = []
+        kernel: list[tuple[Factor, int]] = []
+        for f in sympy.Mul.make_args(rest) if rest != 1 else ():
+            factor, exponent = f.as_base_exp()
+            (scalars if factor.achromatic else kernel).append((factor, int(exponent)))
+        terms.append(Term(float(number), tuple(scalars), tuple(kernel)))
+    return terms
+
+
+def _grids(variables: tuple[Variable, ...]) -> list[Grid] | None:
+    """Return the variables' grids, or None if any of them has none."""
+    grids = [v.grid for v in variables if v.grid is not None]
+    return grids if len(grids) == len(variables) else None
+
+
+def _product(items, x, values):
+    return prod((f(x, values) ** e for f, e in items), start=1.0)
+
+
+class Table:
+    """An integral tabulated over the grids of its variables, for interpolation."""
+
+    def __init__(self, variables: tuple[Variable, ...], grids: list[Grid], data):
+        self.variables = variables
+        self.grids = grids
+        if not np.all(np.isfinite(data)):
+            raise ValueError(
+                "The integral is not finite at every point of the grid of "
+                + ", ".join(v.name for v in variables)
+            )
+        # Extinction makes integrals exponential in their variables, so the
+        # logarithm, where it exists, is nearly straight. An integral that
+        # underflows to zero is dark either way, so floor it.
+        self.log = bool(np.all(data >= 0))
+        if self.log:
+            data = np.log(np.maximum(data, np.finfo(float).tiny))
+        # The default iterative solver stops short of an exact fit, with
+        # errors near 1e-4; a direct sparse solve is exact.
+        self._interp = RegularGridInterpolator(
+            [g.coordinates() for g in self.grids], data, method="cubic", solver=spsolve
+        )
+
+    def __call__(self, values):
+        arrays = np.broadcast_arrays(*(values[v] for v in self.variables))
+        missing = np.zeros(arrays[0].shape, dtype=bool)
+        coordinates = []
+        for variable, grid, array in zip(self.variables, self.grids, arrays):
+            missing |= np.isnan(array)
+            # Tolerate round-off at the ends of the range.
+            tolerance = 1e-9 * (grid.stop - grid.start)
+            with np.errstate(invalid="ignore"):
+                outside = (array < grid.start - tolerance) | (
+                    array > grid.stop + tolerance
+                )
+            if np.any(outside):
+                raise ValueError(
+                    f"Values of {variable.name} from {array[outside].min():g} to "
+                    f"{array[outside].max():g} are outside its grid, which spans "
+                    f"{grid.start:g} to {grid.stop:g}"
+                )
+            coordinates.append(grid.forward(np.clip(array, grid.start, grid.stop)))
+        out = np.full(missing.shape, np.nan)
+        present = ~missing
+        if np.any(present):
+            result = self._interp(np.stack([c[present] for c in coordinates], -1))
+            out[present] = np.exp(result) if self.log else result
+        return out
+
+
+class Integral:
+    """
+    Integral of a spectrum times weights over wavelength, factored by variable.
+
+    The kernel of each term is integrated either directly, once for every
+    target, or by interpolating a table over a grid of only its own variables.
+    A term is tabulated when its variables all have grids and there are at
+    least as many targets as points in its table.
+    """
+
+    # Most samples of the spectrum to hold in memory at once.
+    chunk_size = 2**22
+
+    def __init__(self, model: Model, x: np.ndarray, weights: np.ndarray):
+        self.x = x
+        self.weights = weights
+        self.terms = factorize(model)
+        self._tables: dict[tuple[tuple[Factor, int], ...], Table] = {}
+
+    def __call__(self) -> np.ndarray:
+        """Evaluate the integral for every target in the observing state."""
+        variables = _unique(
+            v
+            for term in self.terms
+            for f, _ in (*term.scalars, *term.kernel)
+            for v in f.variables
+        )
+        values = {v: v() for v in variables}
+        total = np.zeros(np.broadcast_shapes(*(a.shape for a in values.values())))
+        for term in self.terms:
+            coefficient = term.number * _product(term.scalars, 1.0, values)
+            total = total + coefficient * self._integrate(term, values)
+        return total
+
+    def _integrate(self, term: Term, values) -> np.ndarray:
+        grids = _grids(term.variables)
+        if term.variables and grids is not None:
+            shape = np.broadcast_shapes(*(values[v].shape for v in term.variables))
+            if prod(shape) >= prod(g.num for g in grids):
+                return self._table(term, grids)(values)
+        return self._direct(term, values)
+
+    def _table(self, term: Term, grids: list[Grid]) -> Table:
+        if term.kernel not in self._tables:
+            mesh = np.meshgrid(*[g.values() for g in grids], indexing="ij")
+            data = self._direct(term, dict(zip(term.variables, mesh)))
+            self._tables[term.kernel] = Table(term.variables, grids, data)
+        return self._tables[term.kernel]
+
+    def _direct(self, term: Term, values) -> np.ndarray:
+        # Factors that depend on no variable are folded into the weights.
+        static = [(f, e) for f, e in term.kernel if not f.variables]
+        dynamic = [(f, e) for f, e in term.kernel if f.variables]
+        weights = self.weights * _product(static, self.x, {})
+        if not term.variables:
+            return np.asarray(np.sum(weights))
+        arrays = np.broadcast_arrays(*(values[v] for v in term.variables))
+        flat = [np.ravel(a) for a in arrays]
+        n = flat[0].size
+        step = max(1, self.chunk_size // self.x.size)
+        out = np.empty(n)
+        for start in range(0, n, step):
+            chunk = {
+                v: f[start : start + step, np.newaxis]
+                for v, f in zip(term.variables, flat)
+            }
+            integrand = _product(dynamic, self.x, chunk)
+            out[start : start + step] = (
+                np.broadcast_to(integrand, (len(chunk[term.variables[0]]), self.x.size))
+                @ weights
+            )
+        return out.reshape(arrays[0].shape)
 
 
 def countrate(
@@ -59,112 +311,9 @@ def countrate(
                [1.04625376e+14, 1.04625376e+14, 1.04625376e+14, ...,
                 1.04625376e+14, 1.04625376e+14, 1.04625376e+14]] 1 / (s cm2)>
     """
-    count_rate_unit = 1 / (u.s * u.cm**2)
-    scale_factors = []
-    dust_extinction = None
-
-    def model_to_expr(model):
-        match model:
-            case CompoundModel(op="+"):
-                return model_to_expr(model.left) + model_to_expr(model.right)
-            case CompoundModel(op="*"):
-                return model_to_expr(model.left) * model_to_expr(model.right)
-            case ScaleFactor():
-                symbol = ModelSymbol(model)
-                scale_factors.append(symbol)
-                return symbol
-            case DustExtinctionForSkyCoord():
-                symbol = ModelSymbol(model)
-                nonlocal dust_extinction
-                dust_extinction = symbol
-                return symbol
-            case _:
-                return ModelSymbol(model)
-
-    def evaluate_coef(coef):
-        match coef:
-            case sympy.core.numbers.One():
-                return 1
-            case sympy.Symbol():
-                return coef.model.value
-            case _:
-                raise NotImplementedError(
-                    f"Don't know how to evaluate coefficient symbol: {coef}"
-                )
-
-    def base_countrate_no_extinction(spectrum):
-        return (spectrum * bandpass).integrate(bandpass.waveset) / u.photon
-
-    def base_countrate(spectrum):
-        @np.vectorize(otypes=[float])
-        def base_countrate_extinction_for_Ebv(Ebv):
-            return base_countrate_no_extinction(
-                spectrum * DustExtinction(Ebv)
-            ).to_value(count_rate_unit)
-
-        if dust_extinction is not None:
-            # The map is float32, whose quantization would swamp the
-            # interpolation error, so work in double precision throughout.
-            xp = np.asarray(dust_map().query(state.get().target_coord), dtype=float)
-            n_samples = 512
-            if np.size(xp) >= n_samples:
-                # Extinction is exponential in the reddening, so interpolate
-                # the logarithm, which is nearly straight, over a grid spaced
-                # in asinh. The linear width is the reddening below which the
-                # spacing stops refining; 3 sits in a broad optimum, resolving
-                # the small reddenings that almost every sightline has while
-                # still reaching Ebv_max. Past a reddening of about 120 the
-                # count rate falls below the smallest positive double, and such
-                # a sightline is dark either way, so floor it.
-                linear_width = 3
-                x = np.linspace(
-                    0,
-                    np.arcsinh(float(dust_extinction.model.Ebv_max) / linear_width),
-                    n_samples,
-                )
-                y = base_countrate_extinction_for_Ebv(linear_width * np.sinh(x))
-                return (
-                    np.exp(
-                        interp1d(
-                            x,
-                            np.log(np.maximum(y, np.finfo(y.dtype).tiny)),
-                            kind="cubic",
-                            copy=False,
-                            assume_sorted=True,
-                        )(np.arcsinh(xp / linear_width))
-                    )
-                    * count_rate_unit
-                )
-            else:
-                return base_countrate_extinction_for_Ebv(xp) * count_rate_unit
-        else:
-            return base_countrate_no_extinction(spectrum)
-
-    def evaluate_term(term):
-        match term:
-            case sympy.Add():
-                return sum(evaluate_term(arg) for arg in term.args)
-            case sympy.Mul():
-                return base_countrate(
-                    SourceSpectrum(reduce(mul, (arg.model for arg in term.args)))
-                )
-            case sympy.Symbol():
-                return base_countrate(SourceSpectrum(term.model))
-            case _:
-                raise NotImplementedError(
-                    f"Don't know how to evaluate term symbol: {term}"
-                )
-
-    expr = model_to_expr(spectrum.model)
-    if (
-        dust_extinction is not None
-        and (new_expr := expr.extract_multiplicatively(dust_extinction)) is not None
-    ):
-        expr = new_expr
-    else:
-        dust_extinction = None
-
-    return sum(
-        evaluate_coef(coef) * evaluate_term(term)
-        for coef, term in expr.expand().collect(scale_factors, evaluate=False).items()
-    )
+    # The trapezoidal rule on the bandpass's waveset, as synphot's integrate.
+    wavelength = bandpass.waveset.to_value(SourceSpectrum._internal_wave_unit)
+    half = 0.5 * np.diff(wavelength)
+    weights = np.append(half, 0) + np.insert(half, 0, 0)
+    weights *= np.asarray(bandpass(wavelength))
+    return Integral(spectrum.model, wavelength, weights)() * (1 / (u.s * u.cm**2))
