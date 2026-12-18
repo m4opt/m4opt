@@ -27,6 +27,7 @@ from ..synphot import TabularScaleFactor, observing
 from ..synphot.extinction import DustExtinction
 from ..utils.console import progress, status
 from ..utils.numpy import clump_nonzero_inclusive, full_indices
+from ._skymap_cut import cut_skymap
 from ._types import PhysicalQuantity
 from .core import app
 
@@ -82,6 +83,67 @@ def prepare_piecewise_breakpoints(breakpoints):
     if len(isinf_indices) > 0:
         breakpoints = breakpoints[: isinf_indices[0]]
     return [tuple(col.item() for col in row) for row in breakpoints]
+
+
+def covered_probability(prob, footprints, exptimes, required_exptime=None):
+    """Probability of the pixels that a plan observes long enough.
+
+    Parameters
+    ----------
+    prob : numpy.ndarray
+        Probability of each pixel, shape ``(n_pixels,)``.
+    footprints : sequence of numpy.ndarray
+        Indices of the pixels of each observed field.
+    exptimes : numpy.ndarray
+        Exposure time of each observed field, in seconds. A pixel observed by
+        several fields gets the longest of their exposure times.
+    required_exptime : numpy.ndarray, optional
+        If omitted, every observed pixel counts. If of shape ``(n_pixels,)``,
+        a pixel counts if it is exposed at least this long, in seconds. If of
+        shape ``(n_pixels, n, 2)``, the breakpoints (fraction of the source
+        distribution, exposure time) of each pixel: a pixel counts for the
+        fraction that its exposure time reaches.
+
+    Returns
+    -------
+    float
+        Probability covered.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from m4opt._cli.schedule import covered_probability
+    >>> prob = np.asarray([0.4, 0.3, 0.2, 0.1])
+    >>> footprints = [np.asarray([0, 1]), np.asarray([1, 2])]
+    >>> print(f"{covered_probability(prob, footprints, [60, 120]):.2f}")
+    0.90
+    >>> required = np.asarray([100, 100, 100, 100])
+    >>> print(f"{covered_probability(prob, footprints, [60, 120], required):.2f}")
+    0.50
+    """
+    if required_exptime is None:
+        observed = (
+            np.unique(np.concatenate(footprints))
+            if len(footprints) > 0
+            else np.asarray([], dtype=np.intp)
+        )
+        return float(prob[observed].sum())
+
+    exposure = np.zeros(len(prob))
+    for footprint, exptime in zip(footprints, exptimes):
+        exposure[footprint] = np.maximum(exposure[footprint], exptime)
+    if required_exptime.ndim == 1:
+        # Tolerate the solver's rounding of the exposure times.
+        fraction = exposure >= required_exptime * (1 - 1e-6)
+    else:
+        fraction = np.zeros(len(prob))
+        for i, breakpoints in enumerate(required_exptime):
+            breakpoints = np.asarray(prepare_piecewise_breakpoints(breakpoints))
+            if len(breakpoints) > 1:
+                fraction[i] = np.interp(
+                    exposure[i], breakpoints[:, 1], breakpoints[:, 0]
+                )
+    return float(np.sum(prob * fraction))
 
 
 @app.command()
@@ -187,6 +249,22 @@ def schedule(
             "it grows the problem roughly quadratically",
         ),
     ] = 50,
+    max_prob: Annotated[
+        float,
+        typer.Option(
+            min=0,
+            help="Maximize probability up to this credible level: the probability densities of "
+            "the pixels outside this credible region are set to zero",
+        ),
+    ] = np.inf,
+    max_area: Annotated[
+        PhysicalQuantity[u.physical.solid_angle] | None,
+        typer.Option(
+            help="Maximize area up to this solid angle, e.g. '100 deg2': the "
+            "probability densities of the pixels outside the most probable region of "
+            "this area are set to zero",
+        ),
+    ] = np.inf * u.sr,
     timelimit: Annotated[
         PhysicalQuantity[u.physical.time],
         typer.Option(
@@ -299,6 +377,9 @@ def schedule(
                     "Pass --event-time instead."
                 ) from None
             event_time = Time(Time(gps_time, format="gps").utc, format="iso")
+        # Keep the probability before the cut, to report the plan's value.
+        prob_full = np.asarray(skymap_flat["PROB"])
+        skymap_flat = cut_skymap(skymap_flat, max_prob, max_area)
 
     with status("propagating orbit"):
         obstimes = event_time + np.arange(
@@ -369,20 +450,20 @@ def schedule(
             rolls = nominal_roll(observer_locations[0], target_coords, event_time)
         footprints = footprint_healpix(hpx, mission.fov, target_coords, rolls)
 
-        # Consider only the most probable fields.
-        n_fields = max_fields
-        if len(target_coords) > n_fields:
-            good = np.argpartition(
-                [-skymap_flat[footprint]["PROB"].sum() for footprint in footprints],
-                n_fields,
-            )[:n_fields]
-            target_coords = target_coords[good]
-            rolls = rolls[good]
-            footprints = footprints[good]
-            observable_intervals = observable_intervals[good]
-            field_ids = field_ids[good]
-        else:
-            n_fields = len(target_coords)
+        # Consider only the most probable fields, and never a field with zero
+        # probability (e.g. outside the region kept by --max-prob/--max-area).
+        field_probs = np.asarray(
+            [skymap_flat[footprint]["PROB"].sum() for footprint in footprints]
+        )
+        good = np.flatnonzero(field_probs > 0)
+        if len(good) > max_fields:
+            good = good[np.argpartition(-field_probs[good], max_fields)[:max_fields]]
+        n_fields = len(good)
+        target_coords = target_coords[good]
+        rolls = rolls[good]
+        footprints = footprints[good]
+        observable_intervals = observable_intervals[good]
+        field_ids = field_ids[good]
 
         # Throw away pixels that are not contained in any fields.
         good = (
@@ -393,6 +474,7 @@ def schedule(
         imap = np.empty(len(skymap_flat), dtype=np.intp)
         imap[good] = np.arange(len(good))
         skymap_flat = skymap_flat[good]
+        prob_full = prob_full[good]
         footprints = np.asarray(
             [imap[footprint] for footprint in footprints], dtype=object
         )
@@ -749,7 +831,6 @@ def schedule(
                 field_values = np.zeros(field_vars.shape, dtype=bool)
                 time_field_visit_values = np.empty(time_field_visit_vars.shape)
                 exptime_field_values = np.empty(time_field_visit_vars.shape)
-                objective_value = 0.0
             else:
                 field_values = solution.get_values(field_vars) >= 0.5
                 time_field_visit_values = solution.get_values(time_field_visit_vars)
@@ -761,7 +842,24 @@ def schedule(
                     )
                 else:
                     exptime_field_values = np.tile(visit_exptime_min_s, (n_fields, 1))
-                objective_value = solution.get_objective_value()
+
+            # The MILP counts nothing outside the region kept by --max-prob or
+            # --max-area: report the probability covered on the full sky map
+            # instead, so that the plan's value is not biased low.
+            # ATTENTION: The MIP best-bound is still biased low as we solve on the cutted skymap
+            # Hence, the objective-value written in the ECSV can be greater than the best-bound
+            if adaptive_exptime:
+                required_exptime = (
+                    piecewise_breakpoints if appmag_dist else exptime_pixel_s
+                )
+            else:
+                required_exptime = None
+            objective_value = covered_probability(
+                prob_full,
+                footprints[field_values],
+                exptime_field_values[field_values, 0],
+                required_exptime,
+            )
 
             table = QTable(
                 {
@@ -818,6 +916,8 @@ def schedule(
                         "bandpass": visit_bandpasses,
                         "snr": snr,
                         "cutoff": cutoff,
+                        "max_prob": max_prob,
+                        "max_area": max_area,
                     },
                     "objective_value": objective_value,
                     "best_bound": model.best_bound if has_model else 0,
