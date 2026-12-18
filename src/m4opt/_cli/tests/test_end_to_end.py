@@ -198,7 +198,6 @@ def test_event_time_required_when_absent_from_sky_map(
         "--mission=uvex",
         "--exptime-min=300s",
     )
-    # A usage error exits with status 2 after printing its message.
     assert result.exit_code == 2
     assert "--event-time" in result.output
 
