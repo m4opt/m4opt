@@ -5,8 +5,8 @@ from astropy import units as u
 from astropy.modeling.models import Linear1D
 from synphot import SourceSpectrum, SpectralElement
 
-from .._extrinsic import ExtrinsicScaleFactor
-from ._core import BACKGROUND_SOLID_ANGLE
+from ..._extrinsic import ExtrinsicScaleFactor
+from .._core import BACKGROUND_SOLID_ANGLE
 
 
 class GalacticBackgroundScaleFactor(ExtrinsicScaleFactor):
@@ -158,16 +158,16 @@ def GalacticBackground():
     """  # numpydoc ignore=GL03
     flux_values = [
         GalacticBackgroundScaleFactor(
-            north_slope=185.1,
-            south_slope=356.3,
-            north_intercept=257.5,
-            south_intercept=66.7,
-        ),
-        GalacticBackgroundScaleFactor(
             north_slope=133.2,
             south_slope=401.8,
             north_intercept=93.4,
             south_intercept=-205.5,
+        ),
+        GalacticBackgroundScaleFactor(
+            north_slope=185.1,
+            south_slope=356.3,
+            north_intercept=257.5,
+            south_intercept=66.7,
         ),
     ]
     wavelengths = ([1539, 2316] * u.angstrom).to(SourceSpectrum._internal_wave_unit)
