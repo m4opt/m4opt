@@ -3,7 +3,6 @@ from functools import cache
 
 import numpy as np
 from astropy import units as u
-from astropy.modeling import Model, Parameter
 from astropy.utils.data import download_file
 from dust_extinction.parameter_averages import G23
 
@@ -20,9 +19,14 @@ with warnings.catch_warnings():
     from dustmaps.planck import PlanckGNILCQuery
 from synphot.spectrum import BaseSpectrum, SpectralElement
 
-from .._extrinsic import state
+from .._extrinsic import Extrinsic, ExtrinsicModel, Grid, Variable
 
 reddening_law = G23()
+
+# Largest reddening in the dust map, rounded up. Past a reddening of about 120
+# the count rate falls below the smallest positive double, so a sightline this
+# dusty is dark whatever the exact value.
+_EBV_MAX = 165.0
 
 
 @cache
@@ -32,6 +36,18 @@ def dust_map():
         "https://pla.esac.esa.int/pla/aio/product-action?MAP.MAP_ID=COM_CompMap_Dust-GNILC-Model-Opacity_2048_R2.01.fits",
     ]
     return PlanckGNILCQuery(download_file(sources[-1], cache=True, sources=sources))
+
+
+EBV = Variable(
+    "Ebv",
+    resolve=lambda state: np.asarray(dust_map().query(state.target_coord), dtype=float),
+    # Extinction is exponential in the reddening, so its logarithm, which is
+    # what is interpolated, is nearly straight. Asinh spacing resolves the
+    # small reddenings that almost every sightline has while still reaching
+    # the largest; a linear width of 3 sits in a broad optimum.
+    grid=Grid(0, _EBV_MAX, 128, width=3),
+)
+"""Reddening of the target from the Planck GNILC dust map."""
 
 
 def DustExtinction(Ebv: float | None = None):
@@ -71,16 +87,15 @@ def DustExtinction(Ebv: float | None = None):
     ...     extinction(10 * u.micron)
     <Quantity 0.9748155>
     """
-
     if Ebv is None:
-        return SpectralElement(DustExtinctionForSkyCoord())
+        return SpectralElement(DustExtinctionModel())
     else:
-        return SpectralElement(DustExtinctionForEbv(Ebv=Ebv))
+        return SpectralElement(DustExtinctionModel(Ebv=Ebv))
 
 
-class DustExtinctionBase(Model):
-    n_inputs = 1
-    n_outputs = 1
+class DustExtinctionModel(ExtrinsicModel):
+    Ebv = Extrinsic(EBV)
+
     input_units = frozendict(x=BaseSpectrum._internal_wave_unit)
     return_units = frozendict(y=u.dimensionless_unscaled)
     input_units_equivalencies = frozendict(x=u.spectral())
@@ -106,18 +121,3 @@ class DustExtinctionBase(Model):
         good = (x.value >= lo) & (x.value <= hi)
         x[~good] = np.nan
         return reddening_law.extinguish(x, Ebv=Ebv)
-
-
-class DustExtinctionForEbv(DustExtinctionBase):
-    Ebv = Parameter(description="E(B-V)")
-
-
-class DustExtinctionForSkyCoord(DustExtinctionBase):
-    @property
-    def Ebv_max(self):
-        """Maximum value of E(B-V) for the assumed dust model."""
-        return dust_map()._pix_val.max()
-
-    @classmethod
-    def evaluate(cls, x):
-        return super().evaluate(x, dust_map().query(state.get().target_coord))
