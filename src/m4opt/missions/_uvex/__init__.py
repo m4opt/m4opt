@@ -18,7 +18,11 @@ from ...fov import footprint
 from ...observer import TleObserverLocation
 from ...skygrid._geodesic import for_subdivision
 from ...synphot import Detector
-from ...synphot.background import GalacticBackground, ZodiacalBackground
+from ...synphot.background import (
+    AirglowBackground,
+    GalacticBackground,
+    ZodiacalBackground,
+)
 from .._core import Mission
 from . import data
 
@@ -156,7 +160,7 @@ uvex = Mission(
                 str(_data_path / "etc" / "imager" / "nuv_bandpass.fits")
             ),
         },
-        background=GalacticBackground() + ZodiacalBackground(),
+        background=AirglowBackground() + GalacticBackground() + ZodiacalBackground(),
         read_noise=_read_noise,
         dark_noise=_dark_noise * u.Hz,
     ),
