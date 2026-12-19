@@ -10,6 +10,9 @@ Changes
 
 - Update vendored UVEX response files to version 20261208_v1.0.0.
 
+- Ensure that the diffuse galactic background model exactly matches Murthy
+  (2014) at the wavelengths of the GALEX NUV and FUV bands by fixing a typo.
+
 4.0.1 (2026-11-13)
 ==================
 
