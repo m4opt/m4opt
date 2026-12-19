@@ -156,7 +156,14 @@ uvex = Mission(
                 str(_data_path / "etc" / "imager" / "nuv_bandpass.fits")
             ),
         },
-        background=GalacticBackground() + ZodiacalBackground(),
+        # The factor of 1.5 includes a scattered light correction which is present in the uvex-imager-etc
+        # source code but not (yet) in the response files. See:
+        #
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/uvex.py#L69-L72
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L228
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L276
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L392
+        background=1.5 * (GalacticBackground() + ZodiacalBackground()),
         read_noise=_read_noise,
         dark_noise=_dark_noise * u.Hz,
     ),
