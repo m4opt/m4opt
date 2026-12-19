@@ -23,7 +23,7 @@ Changes
   Kitt Peak spectra end at 6875 Å and do not cover the Rubin i, z, and y bands
   or the ZTF i band.
 
-- Add airglow to the UVEX background model.
+- Add airglow and scattered light to the UVEX background model.
 
 - Drop wheel builds for macOS x86_64.
 
