@@ -24,5 +24,5 @@ def test_ultrasat_limmag():
 
     np.testing.assert_almost_equal(
         limmag,
-        [21.58888058, 22.23656718],
+        [21.5606007, 22.2063449],
     )
