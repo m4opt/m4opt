@@ -6,7 +6,7 @@ import sympy
 from astropy import units as u
 from astropy.modeling import CompoundModel, Model
 from scipy.interpolate import interp1d
-from synphot import SourceSpectrum, SpectralElement
+from synphot import Observation, SourceSpectrum, SpectralElement
 
 from ._extrinsic import ScaleFactor, state
 from .extinction._dust import DustExtinction, DustExtinctionForSkyCoord, dust_map
@@ -45,19 +45,19 @@ def countrate(
     <Quantity 1.12409479e+09 PHOTLAM>
     >>> with observing(EarthLocation.of_site('Palomar'), SkyCoord(*np.meshgrid(np.linspace(0, 360, 100), np.linspace(-90, 90, 200)), unit=u.deg), Time('2024-01-01')):
     ...     countrate(spectrum, band)
-    <Quantity [[1.15140438e+14, 1.15140438e+14, 1.15140438e+14, ...,
-                1.15140438e+14, 1.15140438e+14, 1.15140438e+14],
-               [1.24826976e+14, 1.25836843e+14, 1.27159526e+14, ...,
-                1.24264912e+14, 1.24506600e+14, 1.24826976e+14],
-               [1.32033983e+14, 1.31895443e+14, 1.31395121e+14, ...,
-                1.27727678e+14, 1.30232553e+14, 1.32033983e+14],
+    <Quantity [[1.16141414e+14, 1.16141414e+14, 1.16141414e+14, ...,
+                1.16141414e+14, 1.16141414e+14, 1.16141414e+14],
+               [1.25896666e+14, 1.26913633e+14, 1.28245598e+14, ...,
+                1.25330645e+14, 1.25574035e+14, 1.25896666e+14],
+               [1.33154095e+14, 1.33014591e+14, 1.32510787e+14, ...,
+                1.28817732e+14, 1.31340115e+14, 1.33154095e+14],
                ...,
-               [9.86638417e+13, 8.70293885e+13, 9.38712128e+13, ...,
-                1.12658842e+14, 1.09202848e+14, 9.86638417e+13],
-               [1.21382128e+14, 1.19272528e+14, 1.16893607e+14, ...,
-                1.16791828e+14, 1.19532294e+14, 1.21382128e+14],
-               [1.04625376e+14, 1.04625376e+14, 1.04625376e+14, ...,
-                1.04625376e+14, 1.04625376e+14, 1.04625376e+14]] 1 / (s cm2)>
+               [9.95451782e+13, 8.78238681e+13, 9.47170270e+13, ...,
+                1.13642029e+14, 1.10161130e+14, 9.95451782e+13],
+               [1.22427509e+14, 1.20302953e+14, 1.17907103e+14, ...,
+                1.17804598e+14, 1.20564564e+14, 1.22427509e+14],
+               [1.05550428e+14, 1.05550428e+14, 1.05550428e+14, ...,
+                1.05550428e+14, 1.05550428e+14, 1.05550428e+14]] 1 / (s cm2)>
     """
     count_rate_unit = 1 / (u.s * u.cm**2)
     scale_factors = []
@@ -93,7 +93,11 @@ def countrate(
                 )
 
     def base_countrate_no_extinction(spectrum):
-        return (spectrum * bandpass).integrate(bandpass.waveset) / u.photon
+        area = 1 * u.cm**2
+        return Observation(spectrum, bandpass).countrate(
+            wavelengths=bandpass.waveset,
+            area=area,
+        ) / (area * u.count)
 
     def base_countrate(spectrum):
         @np.vectorize(otypes=[float])
