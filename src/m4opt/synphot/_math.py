@@ -94,7 +94,7 @@ def countrate(
 
     def base_countrate_no_extinction(spectrum):
         area = 1 * u.cm**2
-        return Observation(spectrum, bandpass).countrate(
+        return Observation(spectrum, bandpass, force="extrap").countrate(
             wavelengths=bandpass.waveset,
             area=area,
         ) / (area * u.count)
