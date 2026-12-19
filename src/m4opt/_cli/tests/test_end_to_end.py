@@ -347,5 +347,7 @@ def test_two_bandpasses_tolerate_fields_that_share_no_observing_window(
     assert result.exit_code == 0
 
     table = QTable.read(ecsv_path)
-    assert table.meta["solution_status"] == "integer optimal solution"
+    # Any schedule shows the model is feasible. Some CPLEX versions stop at
+    # the time limit before proving that schedule optimal.
+    assert "infeasible" not in table.meta["solution_status"]
     assert len(table[table["action"] == "observe"]) > 0
