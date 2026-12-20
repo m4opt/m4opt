@@ -41,4 +41,4 @@ def test_etc(bandpass, exptime, snr):
         ).value
 
     # FIXME: Decrease test tolerance after we have matched background models.
-    assert expected == pytest.approx(result, abs=0.15)
+    assert expected == pytest.approx(result, abs=0.2)

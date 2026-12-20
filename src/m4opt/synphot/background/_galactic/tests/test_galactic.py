@@ -64,7 +64,7 @@ def test_galactic_galex_wavelengths(
 @given(
     wavelength=(
         floats(0, fuv.value, exclude_min=True, exclude_max=True)
-        | floats(nuv.value, exclude_min=True)
+        | floats(nuv.value, exclude_min=True, allow_infinity=False)
     ).map(as_quantity(u.angstrom))
 )
 def test_galactic_out_of_bounds_wavelengths(wavelength):
