@@ -2,7 +2,7 @@ from typing import override
 
 import numpy as np
 from astropy import units as u
-from astropy.modeling.models import Linear1D
+from astropy.modeling.models import Box1D, Linear1D
 from synphot import SourceSpectrum, SpectralElement
 
 from ..._extrinsic import ExtrinsicScaleFactor
@@ -40,7 +40,7 @@ def GalacticBackground():
     cosecant model :footcite:`2014ApJS..213...32M`.
 
     The spectral energy distribution interpolates linearly between the GALEX
-    filter wavelengths of 1539 and 2316 Å, and extrapolates linearly outside.
+    filter wavelengths of 1539 and 2316 Å and is zero outside.
 
     References
     ----------
@@ -178,8 +178,19 @@ def GalacticBackground():
     flux_unit = (1 * murthy_photon_flux_density_unit * BACKGROUND_SOLID_ANGLE).to(
         SourceSpectrum._internal_flux_unit
     )
+    top_hat = SpectralElement(
+        Box1D(
+            amplitude=1,
+            x_0=(0.5 * wavelengths.sum()).to_value(SourceSpectrum._internal_wave_unit),
+            width=(wavelengths[1] - wavelengths[0]).to_value(
+                SourceSpectrum._internal_wave_unit
+            ),
+        )
+    )
     lhs, rhs = (
-        SourceSpectrum(Linear1D(slope, intercept)) * SpectralElement(flux_value)
+        SourceSpectrum(Linear1D(slope, intercept))
+        * top_hat
+        * SpectralElement(flux_value)
         for flux_value, slope, intercept in zip(
             flux_values[::-1],
             ([1, -1] * flux_unit / d_wavelength).to_value(

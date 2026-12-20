@@ -21,6 +21,13 @@ observer_location = EarthLocation.from_geocentric(0 * u.m, 0 * u.m, 0 * u.m)
 obstime = Time("2026-01-01")
 
 
+def as_quantity(unit: u.Unit):
+    def func(value: float):
+        return u.Quantity(value, unit)
+
+    return func
+
+
 # Copied from Table 4 of :footcite:`2014ApJS..213...32M`
 @pytest.mark.parametrize(
     "wavelength,hemisphere,constant,slope",
@@ -31,7 +38,7 @@ obstime = Time("2026-01-01")
         pytest.param(nuv, north, 257.5, 185.1, id="NUV-North"),
     ],
 )
-@given(galactic_latitude=floats(15, 50))
+@given(galactic_latitude=floats(15, 50).map(as_quantity(u.deg)))
 def test_galactic_galex_wavelengths(
     wavelength, hemisphere, constant, slope, galactic_latitude
 ):
@@ -41,7 +48,6 @@ def test_galactic_galex_wavelengths(
     Test that the background exactly matches the cosecant law of Murthy (2014)
     at the nominal wavelengths of the GALEX FUV and NUV bands.
     """
-    galactic_latitude *= u.deg
     expected_units = u.ph * u.cm**-2 * u.s**-1 * u.sr**-1 * u.angstrom**-1
     sin = np.sin(galactic_latitude).to_value(u.dimensionless_unscaled)
     expected = slope / sin + constant
@@ -53,3 +59,19 @@ def test_galactic_galex_wavelengths(
             expected_units, equivalencies=u.spectral_density(wavelength)
         )
     assert expected == pytest.approx(result)
+
+
+@given(
+    wavelength=(
+        floats(0, fuv.value, exclude_min=True, exclude_max=True)
+        | floats(nuv.value, exclude_min=True)
+    ).map(as_quantity(u.angstrom))
+)
+def test_galactic_out_of_bounds_wavelengths(wavelength):
+    """Test that the background is zero beyond the GALEX bands."""
+    target_coord = SkyCoord(0 * u.deg, 45 * u.deg, frame=Galactic())
+    with observing(
+        observer_location=observer_location, target_coord=target_coord, obstime=obstime
+    ):
+        result = background(wavelength)
+    assert result.value == 0

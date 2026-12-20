@@ -13,6 +13,10 @@ Changes
 - Ensure that the diffuse galactic background model exactly matches Murthy
   (2014) at the wavelengths of the GALEX NUV and FUV bands by fixing a typo.
 
+- Set the diffuse galactic background to zero at wavelengths less than the
+  GALEX FUV band, or greater than the GALEX NUV band, rather than
+  extrapolating.
+
 4.0.1 (2026-11-13)
 ==================
 
