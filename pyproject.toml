@@ -79,6 +79,7 @@ m4opt = "m4opt._cli:app"
 "*" = [
     "py.typed",
     "*.txt",
+    "*.dat",
     "*.csv",
     "*.ecsv",
     "*.xml",
