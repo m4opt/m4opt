@@ -19,8 +19,9 @@ Changes
 
 - Add ``SkyBackground.rubin_dark()``, the dark sky spectrum at zenith that
   Rubin Observatory uses for the limiting magnitudes in SMTN-002, and use it as
-  the sky background for Rubin. It covers 3000 to 11000 Å, while the Kitt Peak
-  spectra end at 6875 Å and do not cover the Rubin i, z, and y bands.
+  the sky background for Rubin and ZTF. It covers 3000 to 11000 Å, while the
+  Kitt Peak spectra end at 6875 Å and do not cover the Rubin i, z, and y bands
+  or the ZTF i band.
 
 4.0.1 (2026-11-13)
 ==================
