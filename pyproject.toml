@@ -83,6 +83,7 @@ m4opt = "m4opt._cli:app"
     "*.csv",
     "*.ecsv",
     "*.xml",
+    "*.npz",
 ]
 
 [tool.setuptools.exclude-package-data]
