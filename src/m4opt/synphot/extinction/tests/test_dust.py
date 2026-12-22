@@ -57,6 +57,7 @@ def test_broadcast_dust_extinction(
 def test_broadcast_dust_extinction_skycoord(
     ndarrays_regression: NDArraysRegressionFixture,
 ):
+    assert ultrasat.detector is not None
     with observing(
         observer_location=EarthLocation(0 * u.m, 0 * u.m, 0 * u.m),
         obstime=Time("2024-01-01"),
