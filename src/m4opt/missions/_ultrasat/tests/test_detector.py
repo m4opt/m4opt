@@ -14,6 +14,8 @@ def test_ultrasat_limmag():
     loc = ultrasat.observer_location(obstime)
     coord = SkyCoord(ra=180 * u.deg, dec=0 * u.deg)
 
+    assert ultrasat.detector is not None
+
     with observing(loc, coord, obstime):
         limmag = ultrasat.detector.get_limmag(
             5,
