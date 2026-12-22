@@ -25,6 +25,8 @@ Changes
 
 - Add airglow to the UVEX background model.
 
+- Drop wheel builds for macOS x86_64.
+
 4.0.1 (2026-11-13)
 ==================
 
