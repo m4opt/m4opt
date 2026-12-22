@@ -7,6 +7,7 @@ from astropy import units as u
 from astropy.modeling import CompoundModel, Model
 from scipy.interpolate import interp1d
 from synphot import Observation, SourceSpectrum, SpectralElement
+from synphot.exceptions import DisjointError
 
 from ._extrinsic import ScaleFactor, state
 from .extinction._dust import DustExtinction, DustExtinctionForSkyCoord, dust_map
@@ -94,10 +95,13 @@ def countrate(
 
     def base_countrate_no_extinction(spectrum):
         area = 1 * u.cm**2
-        return Observation(spectrum, bandpass, force="extrap").countrate(
-            wavelengths=bandpass.waveset,
-            area=area,
-        ) / (area * u.count)
+        try:
+            return Observation(spectrum, bandpass, force="taper").countrate(
+                wavelengths=bandpass.waveset,
+                area=area,
+            ) / (area * u.count)
+        except DisjointError:
+            return 0 / (u.s * u.cm**2)
 
     def base_countrate(spectrum):
         @np.vectorize(otypes=[float])
