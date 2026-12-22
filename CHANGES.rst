@@ -23,6 +23,8 @@ Changes
   Kitt Peak spectra end at 6875 Å and do not cover the Rubin i, z, and y bands
   or the ZTF i band.
 
+- Add airglow to the UVEX background model.
+
 4.0.1 (2026-11-13)
 ==================
 
