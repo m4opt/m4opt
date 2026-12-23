@@ -6,7 +6,7 @@ from astropy import units as u
 from astropy.coordinates import Angle, EarthLocation, SkyCoord, get_body
 from astropy.time import Time
 from regions import RectangleSkyRegion, Regions
-from synphot import SpectralElement
+from synphot import Observation, PowerLawFlux1D, SourceSpectrum, SpectralElement
 
 from ...constraints import (
     EarthLimbConstraint,
@@ -129,6 +129,32 @@ Example
 """
 
 
+class _UVEXDetector(Detector):
+    def _get_cerenkov_count_rate(self, bandpass: str):
+        bandpass = SpectralElement.from_file(
+            str(
+                _data_path
+                / "etc"
+                / "imager"
+                / f"{bandpass.lower()}_cherenkov_bandpass.fits"
+            )
+        )
+        spectrum = self._get_cerenkov_source_spectrum()
+        return Observation(spectrum, bandpass).countrate(1 * u.cm**2) / u.count
+
+    @staticmethod
+    def _get_cerenkov_source_spectrum():
+        # None of the parameters for the source spectrum are in the UVEX configuration files.
+        # They are all hardcoded in uvex_imager_etc.
+        return SourceSpectrum(PowerLawFlux1D, amplitude=5.53528, x_0=1, alpha=2)
+
+    def _get_count_rates(self, source_spectrum, bandpass):
+        src_count_rate, bkg_count_rate = super()._get_count_rates(
+            source_spectrum, bandpass
+        )
+        return src_count_rate, bkg_count_rate + self._get_cerenkov_count_rate(bandpass)
+
+
 uvex = Mission(
     name="uvex",
     fov=Regions(
@@ -148,7 +174,7 @@ uvex = Mission(
         & SunSeparationConstraint(46 * u.deg)
         & MoonSeparationConstraint(25 * u.deg)
     ),
-    detector=Detector(
+    detector=_UVEXDetector(
         npix=_json_data["uvex"]["NPIX_IMG"]["value"],
         plate_scale=np.square(_angular_pixel_size),
         area=np.pi * np.square(0.5 * _json_data["uvex"]["EPD"]["value"] * u.cm),
