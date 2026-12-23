@@ -6,6 +6,7 @@ from astropy.time import Time
 from hypothesis import given
 from hypothesis.strategies import floats
 
+from .....tests.hypothesis import as_quantity
 from .... import observing
 from ..._core import BACKGROUND_SOLID_ANGLE
 from .. import GalacticBackground
@@ -19,13 +20,6 @@ south = -1
 background = GalacticBackground()
 observer_location = EarthLocation.from_geocentric(0 * u.m, 0 * u.m, 0 * u.m)
 obstime = Time("2026-01-01")
-
-
-def as_quantity(unit: u.Unit):
-    def func(value: float):
-        return u.Quantity(value, unit)
-
-    return func
 
 
 # Copied from Table 4 of :footcite:`2014ApJS..213...32M`

@@ -5,6 +5,7 @@ from astropy.time import Time
 from hypothesis import strategies as st
 
 __all__ = (
+    "as_quantity",
     "earth_locations",
     "earth_locations_at_geocentric_radius",
     "obstimes",
@@ -15,6 +16,13 @@ __all__ = (
 obstimes = st.floats(60310, 60676).map(lambda mjd: Time(mjd, format="mjd"))
 radecs = st.tuples(st.floats(0, 2 * np.pi), st.floats(-np.pi / 2, np.pi / 2))
 skycoords = radecs.map(lambda radec: SkyCoord(*radec, unit=u.rad))
+
+
+def as_quantity(unit: u.Unit):
+    def func(value: float):
+        return u.Quantity(value, unit)
+
+    return func
 
 
 earth_locations = st.tuples(
