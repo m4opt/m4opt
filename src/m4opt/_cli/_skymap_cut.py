@@ -1,6 +1,6 @@
 """The most probable region of a flattened sky map.
 
-Shared by ``m4opt schedule`` and ``m4opt schedule-network``
+Shared by ``m4opt schedule``
 (``--max-prob`` and ``--max-area``).
 """
 
@@ -8,7 +8,11 @@ import numpy as np
 from astropy import units as u
 
 
-def region_mask(prob, max_prob=None, max_area=None):
+def region_mask(
+        prob: np.ndarray, 
+        max_prob: float, 
+        max_area: u.Quantity
+    ) -> np.ndarray:
     """
     Select the most probable pixels of a flattened sky map.
 
@@ -18,19 +22,18 @@ def region_mask(prob, max_prob=None, max_area=None):
 
     Parameters
     ----------
-    prob : numpy.ndarray
+    prob : 
         Probability of each pixel, in an all-sky HEALPix grid (all pixels
         have the same area).
-    max_prob : float, optional
+    max_prob : optional
         Credible level of the region. `None`, or 1 or more (such as ``inf``),
         selects every pixel.
-    max_area : astropy.units.Quantity, optional
+    max_area : optional
         Solid angle of the region. `None`, or the whole sky or more (such as
         ``inf``), selects every pixel.
 
     Returns
     -------
-    numpy.ndarray
         Boolean mask, true for the pixels in the region.
 
     Examples
@@ -48,7 +51,7 @@ def region_mask(prob, max_prob=None, max_area=None):
     >>> region_mask(prob, np.inf, np.inf * u.sr)
     array([ True,  True,  True,  True])
     """
-    order = np.argsort(prob)[::-1]  # most probable first
+    order = np.argsort(prob, descending=True)  # most probable first
     n_keep = len(prob)
     if max_prob is not None and max_prob < 1:
         n_keep = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
