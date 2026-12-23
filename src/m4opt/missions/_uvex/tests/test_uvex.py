@@ -2,13 +2,18 @@ from importlib import resources
 from unittest.mock import patch
 
 import pytest
+import uvex_imager_etc.backgrounds
 import uvex_imager_etc.etc
 import uvex_imager_etc.uvex
 from astropy import units as u
 from astropy.coordinates import EarthLocation
+from astropy.tests.helper import assert_quantity_allclose
+from hypothesis import given
+from hypothesis.strategies import floats
 from synphot import ConstFlux1D, SourceSpectrum
 
 from ....synphot import observing
+from ....tests.hypothesis import as_quantity
 from .. import data, uvex
 
 
@@ -42,3 +47,18 @@ def test_etc(bandpass, exptime, snr):
 
     # FIXME: Decrease test tolerance after we have matched background models.
     assert expected == pytest.approx(result, abs=0.2)
+
+
+@given(wavelength=floats(0, 10000, exclude_min=True).map(as_quantity(u.angstrom)))
+def test_cerenkov(wavelength):
+    """Test Cerenkov background model against uvex_imager_etc."""
+    result = (
+        uvex.detector._get_cerenkov_source_spectrum()(wavelength) / u.photon * u.cm**2
+    )
+    desired = (
+        uvex_imager_etc.backgrounds.gen_cherenkov_spectrum(
+            uvex_imager_etc.uvex.UVEX(), wavelength
+        )
+        / u.angstrom
+    )
+    assert_quantity_allclose(result, desired)
