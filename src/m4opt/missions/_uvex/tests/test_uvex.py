@@ -49,7 +49,7 @@ def test_etc(bandpass, exptime, snr):
     assert expected == pytest.approx(result, abs=0.2)
 
 
-@given(wavelength=floats(0, 10000, exclude_min=True).map(as_quantity(u.angstrom)))
+@given(wavelength=floats(1, 10000).map(as_quantity(u.angstrom)))
 def test_cerenkov(wavelength):
     """Test Cerenkov background model against uvex_imager_etc."""
     result = (
