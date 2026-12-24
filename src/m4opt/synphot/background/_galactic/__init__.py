@@ -2,11 +2,35 @@ from typing import override
 
 import numpy as np
 from astropy import units as u
-from astropy.modeling.models import Box1D, Linear1D
+from astropy.modeling import Fittable1DModel, Parameter
 from synphot import SourceSpectrum, SpectralElement
 
 from ..._extrinsic import ExtrinsicScaleFactor
 from .._core import BACKGROUND_SOLID_ANGLE
+
+
+class LinearStep(Fittable1DModel):
+    r"""A linear ramp between two points, clamped to a constant outside them.
+
+    .. math::
+        f(x) =
+        \begin{cases}
+            0 & x \le x_0 \\
+            A \dfrac{x - x_0}{x_1 - x_0} & x_0 < x < x_1 \\
+            A & x \ge x_1
+        \end{cases}
+
+    Swap ``x_0`` and ``x_1`` for a falling ramp.
+    """
+
+    amplitude = Parameter(default=1, description="Value of the ramp at x_1")
+    x_0 = Parameter(default=0, description="Position at which the ramp is zero")
+    x_1 = Parameter(default=1, description="Position at which the ramp is amplitude")
+
+    @staticmethod
+    def evaluate(x, amplitude, x_0, x_1):
+        """Evaluate the model."""  # numpydoc ignore=PR01,RT01
+        return amplitude * np.clip((x - x_0) / (x_1 - x_0), 0, 1)
 
 
 class GalacticBackgroundScaleFactor(ExtrinsicScaleFactor):
@@ -40,7 +64,12 @@ def GalacticBackground():
     cosecant model :footcite:`2014ApJS..213...32M`.
 
     The spectral energy distribution interpolates linearly between the GALEX
-    filter wavelengths of 1539 and 2316 Å and is zero outside.
+    filter wavelengths of 1539 and 2316 Å, and is held constant outside of
+    them because the model constrains only those two wavelengths.
+
+    The model is a sum of two basis spectra (see :class:`LinearStep`) whose
+    coefficients depend only on the Galactic latitude, so that it can be
+    evaluated efficiently for many sight lines at once.
 
     References
     ----------
@@ -86,7 +115,7 @@ def GalacticBackground():
         ax.legend()
 
     .. plot::
-        :caption: Spectral energy distribution model for Galactic diffuse emission, linearly interpolating between and extrapolating through the GALEX FUV and NUV bands.
+        :caption: Spectral energy distribution model for Galactic diffuse emission, linearly interpolating between the GALEX FUV and NUV bands and held constant outside of them.
         :include-source: False
 
         from astropy.coordinates import EarthLocation, Galactic, SkyCoord
@@ -170,35 +199,21 @@ def GalacticBackground():
             south_intercept=66.7,
         ),
     ]
-    wavelengths = ([1539, 2316] * u.angstrom).to(SourceSpectrum._internal_wave_unit)
-    (d_wavelength,) = np.diff(wavelengths)
+    wavelengths = ([1539, 2316] * u.angstrom).to_value(
+        SourceSpectrum._internal_wave_unit
+    )
     murthy_photon_flux_density_unit = (
         u.photon * u.cm**-2 * u.s**-1 * u.sr**-1 * u.angstrom**-1
     )
-    flux_unit = (1 * murthy_photon_flux_density_unit * BACKGROUND_SOLID_ANGLE).to(
+    amplitude = (1 * murthy_photon_flux_density_unit * BACKGROUND_SOLID_ANGLE).to_value(
         SourceSpectrum._internal_flux_unit
     )
-    top_hat = SpectralElement(
-        Box1D(
-            amplitude=1,
-            x_0=(0.5 * wavelengths.sum()).to_value(SourceSpectrum._internal_wave_unit),
-            width=(wavelengths[1] - wavelengths[0]).to_value(
-                SourceSpectrum._internal_wave_unit
-            ),
-        )
-    )
+    # Each basis spectrum is unity at the GALEX wavelength that its scale
+    # factor is measured at, zero at the other one, and constant outside of
+    # the interval between them.
     lhs, rhs = (
-        SourceSpectrum(Linear1D(slope, intercept))
-        * top_hat
+        SourceSpectrum(LinearStep(amplitude=amplitude, x_0=x_0, x_1=x_1))
         * SpectralElement(flux_value)
-        for flux_value, slope, intercept in zip(
-            flux_values[::-1],
-            ([1, -1] * flux_unit / d_wavelength).to_value(
-                SourceSpectrum._internal_flux_unit / SourceSpectrum._internal_wave_unit
-            ),
-            ([-1, 1] * wavelengths * flux_unit / d_wavelength).to_value(
-                SourceSpectrum._internal_flux_unit
-            ),
-        )
+        for flux_value, (x_0, x_1) in zip(flux_values, [wavelengths[::-1], wavelengths])
     )
     return lhs + rhs

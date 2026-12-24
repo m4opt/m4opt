@@ -56,16 +56,32 @@ def test_galactic_galex_wavelengths(
 
 
 @given(
-    wavelength=(
-        floats(0, fuv.value, exclude_min=True, exclude_max=True)
-        | floats(nuv.value, exclude_min=True, allow_infinity=False)
-    ).map(as_quantity(u.angstrom))
+    wavelength=floats(0, fuv.value, exclude_min=True, exclude_max=True).map(
+        as_quantity(u.angstrom)
+    )
 )
-def test_galactic_out_of_bounds_wavelengths(wavelength):
-    """Test that the background is zero beyond the GALEX bands."""
+def test_galactic_below_fuv_wavelength(wavelength):
+    """Test that the background is held constant below the GALEX FUV band."""
     target_coord = SkyCoord(0 * u.deg, 45 * u.deg, frame=Galactic())
     with observing(
         observer_location=observer_location, target_coord=target_coord, obstime=obstime
     ):
         result = background(wavelength)
-    assert result.value == 0
+        expected = background(fuv)
+    assert result.value == pytest.approx(expected.value)
+
+
+@given(
+    wavelength=floats(nuv.value, exclude_min=True, allow_infinity=False).map(
+        as_quantity(u.angstrom)
+    )
+)
+def test_galactic_above_nuv_wavelength(wavelength):
+    """Test that the background is held constant above the GALEX NUV band."""
+    target_coord = SkyCoord(0 * u.deg, 45 * u.deg, frame=Galactic())
+    with observing(
+        observer_location=observer_location, target_coord=target_coord, obstime=obstime
+    ):
+        result = background(wavelength)
+        expected = background(nuv)
+    assert result.value == pytest.approx(expected.value)
