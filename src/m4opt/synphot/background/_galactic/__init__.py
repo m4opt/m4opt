@@ -67,10 +67,6 @@ def GalacticBackground():
     filter wavelengths of 1539 and 2316 Å, and is held constant outside of
     them because the model constrains only those two wavelengths.
 
-    The model is a sum of two basis spectra (see :class:`LinearStep`) whose
-    coefficients depend only on the Galactic latitude, so that it can be
-    evaluated efficiently for many sight lines at once.
-
     References
     ----------
     .. footbibliography::
