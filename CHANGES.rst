@@ -2,7 +2,7 @@
 Changes
 *******
 
-4.0.2 (unreleased)
+4.0.2 (2026-12-24)
 ==================
 
 - Fix ``EigenAxisSlew.separation`` giving ``NaN`` for an exact 180° slew, and
