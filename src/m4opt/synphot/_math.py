@@ -5,6 +5,7 @@ import numpy as np
 import sympy
 from astropy import units as u
 from astropy.modeling import CompoundModel, Model
+from astropy.modeling.functional_models import Scale
 from scipy.interpolate import interp1d
 from synphot import Observation, SourceSpectrum, SpectralElement
 from synphot.exceptions import DisjointError
@@ -70,6 +71,11 @@ def countrate(
                 return model_to_expr(model.left) + model_to_expr(model.right)
             case CompoundModel(op="*"):
                 return model_to_expr(model.left) * model_to_expr(model.right)
+            case CompoundModel(op="|", right=Scale()):
+                # `scalar * SourceSpectrum` composes the scaling as a pipeline
+                # (model | Scale(scalar)) rather than as a product, so unwrap
+                # it here to a plain numeric coefficient.
+                return model_to_expr(model.left) * model.right.factor.value
             case ScaleFactor():
                 symbol = ModelSymbol(model)
                 scale_factors.append(symbol)
@@ -153,8 +159,19 @@ def countrate(
             case sympy.Add():
                 return sum(evaluate_term(arg) for arg in term.args)
             case sympy.Mul():
-                return base_countrate(
-                    SourceSpectrum(reduce(mul, (arg.model for arg in term.args)))
+                numeric_factor = 1
+                models = []
+                for arg in term.args:
+                    if isinstance(arg, sympy.Symbol):
+                        models.append(arg.model)
+                    elif isinstance(arg, sympy.Number):
+                        numeric_factor *= float(arg)
+                    else:
+                        raise NotImplementedError(
+                            f"Don't know how to evaluate factor in term: {arg}"
+                        )
+                return numeric_factor * base_countrate(
+                    SourceSpectrum(reduce(mul, models))
                 )
             case sympy.Symbol():
                 return base_countrate(SourceSpectrum(term.model))
