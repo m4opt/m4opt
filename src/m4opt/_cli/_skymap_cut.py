@@ -9,10 +9,8 @@ from astropy import units as u
 
 
 def region_mask(
-        prob: np.ndarray, 
-        max_prob: float, 
-        max_area: u.Quantity[u.physical.solid_angle]
-    ) -> np.ndarray:
+    prob: np.ndarray, max_prob: float, max_area: u.Quantity[u.physical.solid_angle]
+) -> np.ndarray:
     """
     Select the most probable pixels of a flattened sky map.
 
@@ -22,7 +20,7 @@ def region_mask(
 
     Parameters
     ----------
-    prob 
+    prob
         Probability of each pixel, in an all-sky HEALPix grid (all pixels
         have the same area).
     max_prob
@@ -54,7 +52,9 @@ def region_mask(
     n_keep = len(prob)
     n_keep = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
     pixel_area = 4 * np.pi * u.sr / len(prob)
-    n_keep = int(min(n_keep, (max_area / pixel_area).to_value(u.dimensionless_unscaled)))
+    n_keep = int(
+        min(n_keep, (max_area / pixel_area).to_value(u.dimensionless_unscaled))
+    )
     mask = np.ones(len(prob), dtype=bool)
     mask[order[n_keep:]] = False
     return mask
