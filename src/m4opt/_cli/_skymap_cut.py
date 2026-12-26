@@ -11,7 +11,7 @@ from astropy import units as u
 def region_mask(
         prob: np.ndarray, 
         max_prob: float, 
-        max_area: u.Quantity
+        max_area: u.Quantity[u.physical.solid_angle]
     ) -> np.ndarray:
     """
     Select the most probable pixels of a flattened sky map.
@@ -22,15 +22,14 @@ def region_mask(
 
     Parameters
     ----------
-    prob : 
+    prob 
         Probability of each pixel, in an all-sky HEALPix grid (all pixels
         have the same area).
-    max_prob : optional
-        Credible level of the region. `None`, or 1 or more (such as ``inf``),
+    max_prob
+        Credible level of the region. 1 or more (such as ``inf``),
         selects every pixel.
-    max_area : optional
-        Solid angle of the region. `None`, or the whole sky or more (such as
-        ``inf``), selects every pixel.
+    max_area
+        Solid angle of the region. ``inf`` selects every pixel.
 
     Returns
     -------
@@ -53,11 +52,9 @@ def region_mask(
     """
     order = np.argsort(prob, descending=True)  # most probable first
     n_keep = len(prob)
-    if max_prob is not None and max_prob < 1:
-        n_keep = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
-    if max_area is not None:
-        pixel_area = 4 * np.pi * u.sr / len(prob)
-        n_keep = int(min(n_keep, (max_area / pixel_area).to_value(u.one)))
+    n_keep = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
+    pixel_area = 4 * np.pi * u.sr / len(prob)
+    n_keep = int(min(n_keep, (max_area / pixel_area).to_value(u.dimensionless_unscaled)))
     mask = np.ones(len(prob), dtype=bool)
     mask[order[n_keep:]] = False
     return mask
