@@ -27,6 +27,7 @@ from ..synphot import TabularScaleFactor, observing
 from ..synphot.extinction import DustExtinction
 from ..utils.console import progress, status
 from ..utils.numpy import clump_nonzero_inclusive, full_indices
+from ._skymap_cut import region_mask
 from ._types import PhysicalQuantity
 from .core import app
 
@@ -187,6 +188,23 @@ def schedule(
             "it grows the problem roughly quadratically",
         ),
     ] = 50,
+    max_prob: Annotated[
+        float,
+        typer.Option(
+            min=0,
+            help="Only consider fields that overlap the credible region of this "
+            "level (e.g. 0.9); the plan still maximizes the probability of the "
+            "whole sky map",
+        ),
+    ] = np.inf,
+    max_area: Annotated[
+        PhysicalQuantity[u.physical.solid_angle] | None,
+        typer.Option(
+            help="Only consider fields that overlap the most probable region of "
+            "this solid angle (e.g. '100 deg2'); the plan still maximizes the "
+            "probability of the whole sky map",
+        ),
+    ] = np.inf * u.sr,
     timelimit: Annotated[
         PhysicalQuantity[u.physical.time],
         typer.Option(
@@ -299,6 +317,8 @@ def schedule(
                     "Pass --event-time instead."
                 ) from None
             event_time = Time(Time(gps_time, format="gps").utc, format="iso")
+        # The region given by --max-prob/--max-area (the whole sky by default).
+        in_region = region_mask(np.asarray(skymap_flat["PROB"]), max_prob, max_area)
 
     with status("propagating orbit"):
         obstimes = event_time + np.arange(
@@ -369,20 +389,23 @@ def schedule(
             rolls = nominal_roll(observer_locations[0], target_coords, event_time)
         footprints = footprint_healpix(hpx, mission.fov, target_coords, rolls)
 
-        # Consider only the most probable fields.
-        n_fields = max_fields
-        if len(target_coords) > n_fields:
-            good = np.argpartition(
-                [-skymap_flat[footprint]["PROB"].sum() for footprint in footprints],
-                n_fields,
-            )[:n_fields]
-            target_coords = target_coords[good]
-            rolls = rolls[good]
-            footprints = footprints[good]
-            observable_intervals = observable_intervals[good]
-            field_ids = field_ids[good]
-        else:
-            n_fields = len(target_coords)
+        # Consider only the most probable fields that overlap the region given
+        # by --max-prob/--max-area, and never a field with zero probability.
+        field_probs = np.asarray(
+            [skymap_flat[footprint]["PROB"].sum() for footprint in footprints]
+        )
+        overlaps = np.asarray(
+            [in_region[footprint].any() for footprint in footprints], dtype=bool
+        )
+        good = np.flatnonzero(overlaps & (field_probs > 0))
+        if len(good) > max_fields:
+            good = good[np.argpartition(-field_probs[good], max_fields)[:max_fields]]
+        n_fields = len(good)
+        target_coords = target_coords[good]
+        rolls = rolls[good]
+        footprints = footprints[good]
+        observable_intervals = observable_intervals[good]
+        field_ids = field_ids[good]
 
         # Throw away pixels that are not contained in any fields.
         good = (
@@ -818,6 +841,8 @@ def schedule(
                         "bandpass": visit_bandpasses,
                         "snr": snr,
                         "cutoff": cutoff,
+                        "max_prob": max_prob,
+                        "max_area": max_area,
                     },
                     "objective_value": objective_value,
                     "best_bound": model.best_bound if has_model else 0,
