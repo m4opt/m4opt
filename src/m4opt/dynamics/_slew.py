@@ -429,7 +429,7 @@ class GroundSlew(ABC):
             on the maximum slew time across all components.
         """
         components = self._components
-        frames: dict[type[AltAz] | type[GCRS], tuple[SkyCoord, SkyCoord]] = {}
+        frames: dict[type[AltAz | GCRS], tuple[SkyCoord, SkyCoord]] = {}
         if any(comp.frame is AltAz for comp in components):
             altaz_frame = AltAz(obstime=time_obs, location=self.location)
             frames[AltAz] = (
