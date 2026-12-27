@@ -1,13 +1,29 @@
 import numpy as np
+import pytest
 from astropy import units as u
-from astropy.coordinates import Angle, CartesianRepresentation, SkyCoord
+from astropy.coordinates import (
+    GCRS,
+    AltAz,
+    Angle,
+    CartesianRepresentation,
+    EarthLocation,
+    SkyCoord,
+)
 from astropy.tests.helper import assert_quantity_allclose
+from astropy.time import Time
 from hypothesis import example, given
 from hypothesis import strategies as st
 from hypothesis.extra.numpy import array_shapes, arrays
 from scipy.spatial.transform import Rotation
 
-from .._slew import AngularMotionProfile, EigenAxisSlew
+from .._slew import (
+    AltAzSlew,
+    AngularMotionProfile,
+    EigenAxisSlew,
+    EquatorialSlew,
+    MixedCoordSlew,
+    SlewComponent,
+)
 
 
 def _sky_offset_frame_separation(
@@ -147,3 +163,100 @@ def test_angular_motion_profile_jerk(
         u.rad
     )
     np.testing.assert_almost_equal(distance_roundtrip, distance)
+
+
+def test_ground_slew_models():
+    location = EarthLocation(
+        lat=-30.244633 * u.deg, lon=-70.749417 * u.deg, height=2647 * u.m
+    )
+    obstime = Time("2026-06-01T03:00:00")
+    c1 = SkyCoord([0, 10] * u.deg, [-30, -35] * u.deg)
+    c2 = SkyCoord([20, 40] * u.deg, [-40, -20] * u.deg)
+
+    mount_alt = SlewComponent(
+        max_angular_velocity=3.5 * u.deg / u.s,
+        max_angular_acceleration=3.5 * u.deg / u.s**2,
+        max_angular_jerk=14.0 * u.deg / u.s**3,
+        settling_time=3 * u.s,
+        frame=AltAz,
+        axis="alt",
+    )
+    mount_az = SlewComponent(
+        max_angular_velocity=7 * u.deg / u.s,
+        max_angular_acceleration=7 * u.deg / u.s**2,
+        max_angular_jerk=28 * u.deg / u.s**3,
+        settling_time=3 * u.s,
+        frame=AltAz,
+        axis="az",
+    )
+    dome_alt = SlewComponent(
+        max_angular_velocity=1.75 * u.deg / u.s,
+        max_angular_acceleration=0.75 * u.deg / u.s**2,
+        max_angular_jerk=3 * u.deg / u.s**3,
+        frame=AltAz,
+        axis="alt",
+    )
+    dome_az = SlewComponent(
+        max_angular_velocity=1.5 * u.deg / u.s,
+        max_angular_acceleration=0.875 * u.deg / u.s**2,
+        max_angular_jerk=3.5 * u.deg / u.s**3,
+        settling_time=1 * u.s,
+        frame=AltAz,
+        axis="az",
+    )
+    mount_ra = SlewComponent(
+        max_angular_velocity=2.0 * u.deg / u.s,
+        max_angular_acceleration=1.0 * u.deg / u.s**2,
+        frame=GCRS,
+        axis="ra",
+    )
+    mount_dec = SlewComponent(
+        max_angular_velocity=2.0 * u.deg / u.s,
+        max_angular_acceleration=1.0 * u.deg / u.s**2,
+        frame=GCRS,
+        axis="dec",
+    )
+
+    altaz_mount_only = AltAzSlew(
+        location=location, mount_alt=mount_alt, mount_az=mount_az
+    )
+    altaz_with_dome = AltAzSlew(
+        location=location,
+        mount_alt=mount_alt,
+        mount_az=mount_az,
+        dome_alt=dome_alt,
+        dome_az=dome_az,
+    )
+    t_mount = altaz_mount_only.time(c1, c2, obstime)
+    t_full = altaz_with_dome.time(c1, c2, obstime)
+    assert t_full.shape == (2,)
+    assert np.all(t_full >= t_mount)
+
+    eq = EquatorialSlew(location=location, mount_ra=mount_ra, mount_dec=mount_dec)
+    t_eq = eq.time(c1, c2, obstime)
+    assert t_eq.shape == (2,)
+    assert np.all(t_eq > 0 * u.s)
+
+    mixed = MixedCoordSlew(
+        location=location,
+        mount_ra=mount_ra,
+        mount_dec=mount_dec,
+        dome_alt=dome_alt,
+        dome_az=dome_az,
+    )
+    t_mixed = mixed.time(c1, c2, obstime)
+    assert t_mixed.shape == (2,)
+    assert np.all(t_mixed >= t_eq)
+
+    bad = AltAzSlew(
+        location=location,
+        mount_alt=SlewComponent(
+            max_angular_velocity=1 * u.deg / u.s,
+            max_angular_acceleration=1 * u.deg / u.s**2,
+            frame=None,
+            axis="alt",
+        ),
+        mount_az=mount_az,
+    )
+    with pytest.raises(ValueError, match="Unsupported coordinate frame"):
+        bad.time(c1, c2, obstime)

@@ -72,11 +72,11 @@ rubin = Mission(
     # Sky grid optimized for LSST’s large field of view.
     skygrid=skygrid.geodesic(3.5 * u.deg**2, class_="III", base="icosahedron"),
     slew=AltAzSlew(
-        comp1=mount_alt,
-        comp2=mount_az,
-        comp3=dome_alt,
-        comp4=dome_az,
         location=rubin_loc,
+        mount_alt=mount_alt,
+        mount_az=mount_az,
+        dome_alt=dome_alt,
+        dome_az=dome_az,
     ),
     # Parameters from SMTN-002: https://smtn-002.lsst.io/
     detector=Detector(

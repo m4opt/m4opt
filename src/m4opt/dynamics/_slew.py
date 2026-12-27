@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from functools import reduce
 from typing import override
 
 import numpy as np
@@ -392,22 +393,17 @@ class GroundSlew(ABC):
     """Model slew time of a ground-based telescope.
 
     This class calculates a telescope's slew time between two positions
-    by taking the maximum of that of each individual component. If the
-    telescope is AltAz, a location must be specified.
+    by taking the maximum of that of each individual component.
     """
 
     location: EarthLocation
     """Location of the observatory."""
 
-    comp1: SlewComponent
-    comp2: SlewComponent
-    comp3: SlewComponent | None = None
-    comp4: SlewComponent | None = None
-    """Components of the telescope separated by part and axis (e.g. mount
-    in altitude, mount in azimuth, dome in altitude, and dome in azimuth
-    may make up the four components). Only two are required."""
-
+    @property
     @abstractmethod
+    def _components(self) -> tuple[SlewComponent, ...]:
+        raise NotImplementedError
+
     def time(
         self,
         coord1: SkyCoord,
@@ -432,177 +428,103 @@ class GroundSlew(ABC):
             Time to slew between the two orientations based
             on the maximum slew time across all components.
         """
-        raise NotImplementedError
+        components = self._components
+        frames: dict[type[AltAz] | type[GCRS], tuple[SkyCoord, SkyCoord]] = {}
+        if any(comp.frame is AltAz for comp in components):
+            altaz_frame = AltAz(obstime=time_obs, location=self.location)
+            frames[AltAz] = (
+                coord1.transform_to(altaz_frame),
+                coord2.transform_to(altaz_frame),
+            )
+        if any(comp.frame is GCRS for comp in components):
+            obsgeoloc, obsgeovel = self.location.get_gcrs_posvel(time_obs)
+            gcrs_frame = GCRS(obsgeoloc=obsgeoloc, obsgeovel=obsgeovel)
+            frames[GCRS] = (
+                coord1.transform_to(gcrs_frame),
+                coord2.transform_to(gcrs_frame),
+            )
+        times = []
+        for comp in components:
+            if comp.frame not in frames:
+                raise ValueError(f"Unsupported coordinate frame: {comp.frame!r}")
+            c1, c2 = frames[comp.frame]
+            times.append(comp.time(getattr(c1, comp.axis), getattr(c2, comp.axis)))
+        return reduce(np.maximum, times)
 
 
+@dataclass
 class AltAzSlew(GroundSlew):
     """Model slew time for a ground-based telescope in AltAz coordinates."""
 
+    mount_alt: SlewComponent
+    """Telescope mount altitude axis."""
+
+    mount_az: SlewComponent
+    """Telescope mount azimuth axis."""
+
+    dome_alt: SlewComponent | None = None
+    """Dome altitude (shutter) axis."""
+
+    dome_az: SlewComponent | None = None
+    """Dome azimuth axis."""
+
+    @property
     @override
-    def time(
-        self,
-        coord1: SkyCoord,
-        coord2: SkyCoord,
-        time_obs: Time,
-    ) -> u.Quantity[u.physical.time]:
-        """
-        Determine the slew time from the maximum component slew time.
-
-        Parameters
-        ----------
-        coord1
-            Initial coordinates.
-        coord2
-            Final coordinates.
-        time_obs
-            Time of observation.
-
-        Returns
-        -------
-        :
-            Time to slew between the two orientations based
-            on the maximum slew time across all components.
-        """
-        altaz_frame = AltAz(obstime=time_obs, location=self.location)
-        altaz_coord1 = coord1.transform_to(altaz_frame)
-        altaz_coord2 = coord2.transform_to(altaz_frame)
-        time1 = self.comp1.time(
-            getattr(altaz_coord1, self.comp1.axis),
-            getattr(altaz_coord2, self.comp1.axis),
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_alt, self.mount_az, self.dome_alt, self.dome_az)
+            if comp is not None
         )
-        time2 = self.comp2.time(
-            getattr(altaz_coord1, self.comp2.axis),
-            getattr(altaz_coord2, self.comp2.axis),
-        )
-        time3 = (
-            self.comp3.time(
-                getattr(altaz_coord1, self.comp3.axis),
-                getattr(altaz_coord2, self.comp3.axis),
-            )
-            if self.comp3
-            else (0 * u.s)
-        )
-        time4 = (
-            self.comp4.time(
-                getattr(altaz_coord1, self.comp4.axis),
-                getattr(altaz_coord2, self.comp4.axis),
-            )
-            if self.comp4
-            else (0 * u.s)
-        )
-        slew_time = np.maximum(np.maximum(time1, time2), np.maximum(time3, time4))
-        return slew_time
 
 
+@dataclass
 class EquatorialSlew(GroundSlew):
     """Model slew time for a ground-based telescope in equatorial coordinates."""
 
+    mount_ra: SlewComponent
+    """Telescope mount right ascension axis."""
+
+    mount_dec: SlewComponent
+    """Telescope mount declination axis."""
+
+    dome_ra: SlewComponent | None = None
+    """Dome right ascension axis."""
+
+    dome_dec: SlewComponent | None = None
+    """Dome declination axis."""
+
+    @property
     @override
-    def time(
-        self,
-        coord1: SkyCoord,
-        coord2: SkyCoord,
-        time_obs: Time,
-    ) -> u.Quantity[u.physical.time]:
-        """
-        Determine the slew time from the maximum component slew time.
-
-        Parameters
-        ----------
-        coord1
-            Initial coordinates.
-        coord2
-            Final coordinates.
-        time_obs
-            Time of observation.
-
-        Returns
-        -------
-        :
-            Time to slew between the two orientations based
-            on the maximum slew time across all components.
-        """
-        obsgeoloc, obsgeovel = self.location.get_gcrs_posvel(time_obs)
-        gcrs_frame = GCRS(obsgeoloc=obsgeoloc, obsgeovel=obsgeovel)
-        gcrs_coord1 = coord1.transform_to(gcrs_frame)
-        gcrs_coord2 = coord2.transform_to(gcrs_frame)
-        time1 = self.comp1.time(
-            getattr(gcrs_coord1, self.comp1.axis), getattr(gcrs_coord2, self.comp1.axis)
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_ra, self.mount_dec, self.dome_ra, self.dome_dec)
+            if comp is not None
         )
-        time2 = self.comp2.time(
-            getattr(gcrs_coord1, self.comp2.axis), getattr(gcrs_coord2, self.comp2.axis)
-        )
-        time3 = (
-            self.comp3.time(
-                getattr(gcrs_coord1, self.comp3.axis),
-                getattr(gcrs_coord2, self.comp3.axis),
-            )
-            if self.comp3
-            else (0 * u.s)
-        )
-        time4 = (
-            self.comp4.time(
-                getattr(gcrs_coord1, self.comp4.axis),
-                getattr(gcrs_coord2, self.comp4.axis),
-            )
-            if self.comp4
-            else (0 * u.s)
-        )
-        slew_time = np.maximum(np.maximum(time1, time2), np.maximum(time3, time4))
-        return slew_time
 
 
+@dataclass
 class MixedCoordSlew(GroundSlew):
-    """Model slew time for a ground-based telescope with mixed coordinate frames."""
+    """Model slew time for a telescope with equatorial mount and AltAz dome."""
 
+    mount_ra: SlewComponent
+    """Telescope mount right ascension axis."""
+
+    mount_dec: SlewComponent
+    """Telescope mount declination axis."""
+
+    dome_alt: SlewComponent | None = None
+    """Dome altitude (shutter) axis."""
+
+    dome_az: SlewComponent | None = None
+    """Dome azimuth axis."""
+
+    @property
     @override
-    def time(
-        self,
-        coord1: SkyCoord,
-        coord2: SkyCoord,
-        time_obs: Time,
-    ) -> u.Quantity[u.physical.time]:
-        """
-        Determine the slew time from the maximum component slew time.
-
-        Parameters
-        ----------
-        coord1
-            Initial coordinates.
-        coord2
-            Final coordinates.
-        time_obs
-            Time of observation.
-
-        Returns
-        -------
-        :
-            Time to slew between the two orientations based
-            on the maximum slew time across all components.
-        """
-        # GCRS Coordinates
-        obsgeoloc, obsgeovel = self.location.get_gcrs_posvel(time_obs)
-        gcrs_frame = GCRS(obsgeoloc=obsgeoloc, obsgeovel=obsgeovel)
-        gcrs_coord1 = coord1.transform_to(gcrs_frame)
-        gcrs_coord2 = coord2.transform_to(gcrs_frame)
-        # AltAz Coordinates
-        altaz_frame = AltAz(obstime=time_obs, location=self.location)
-        altaz_coord1 = coord1.transform_to(altaz_frame)
-        altaz_coord2 = coord2.transform_to(altaz_frame)
-        times = []
-        components = [self.comp1, self.comp2, self.comp3, self.comp4]
-        for comp in components:
-            time = 0 * u.s
-            if comp and comp.frame is AltAz:
-                time = comp.time(
-                    getattr(altaz_coord1, comp.axis), getattr(altaz_coord2, comp.axis)
-                )
-            if comp and comp.frame is GCRS:
-                time = comp.time(
-                    getattr(gcrs_coord1, comp.axis), getattr(gcrs_coord2, comp.axis)
-                )
-            times.append(time)
-        slew_time = np.maximum(
-            np.maximum(times[0], times[1]), np.maximum(times[2], times[3])
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_ra, self.mount_dec, self.dome_alt, self.dome_az)
+            if comp is not None
         )
-        return slew_time
