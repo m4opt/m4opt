@@ -20,3 +20,6 @@ code::
 
     $ pip install pre-commit
     $ pre-commit install
+
+If you like, you can use `prek <https://prek.j178.dev>`_ as a faster drop-in
+replacement for the pre-commit tool.
