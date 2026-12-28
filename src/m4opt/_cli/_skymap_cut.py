@@ -50,12 +50,9 @@ def region_mask(
     array([ True,  True,  True,  True])
     """
     order = np.argsort(prob, descending=True)  # most probable first
-    n_keep = len(prob)
-    n_keep = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
-    pixel_area = 4 * np.pi * u.sr / len(prob)
-    n_keep = int(
-        min(n_keep, (max_area / pixel_area).to_value(u.dimensionless_unscaled))
-    )
+    n_keep_prob = np.searchsorted(np.cumsum(prob[order]), max_prob) + 1
+    n_keep_area = int((max_area * len(prob) / u.spat).to(u.dimensionless_unscaled))
+    n_keep = min(n_keep_prob, n_keep_area)
     mask = np.ones(len(prob), dtype=bool)
     mask[order[n_keep:]] = False
     return mask

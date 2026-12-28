@@ -193,16 +193,14 @@ def schedule(
         typer.Option(
             min=0,
             help="Only consider fields that overlap the credible region of this "
-            "level (e.g. 0.9); the plan still maximizes the probability of the "
-            "whole sky map",
+            "credible level (e.g. 0.9)",
         ),
     ] = np.inf,
     max_area: Annotated[
         PhysicalQuantity[u.physical.solid_angle] | None,
         typer.Option(
-            help="Only consider fields that overlap the most probable region of "
-            "this solid angle (e.g. '100 deg2'); the plan still maximizes the "
-            "probability of the whole sky map",
+            help="Only consider fields that overlap the credible region of "
+            "this solid angle (e.g. '100 deg2')",
         ),
     ] = np.inf * u.sr,
     timelimit: Annotated[
