@@ -48,7 +48,7 @@ classifiers = [
 
 [dependency-groups]
 test = [
-    "astroplan",
+    "astroplan >= 1.0",
     "hypothesis",
     "networkx",
     "sphinx",
