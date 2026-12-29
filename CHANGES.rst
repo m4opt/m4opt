@@ -2,6 +2,18 @@
 Changes
 *******
 
+4.1.0 (unreleased)
+==================
+
+- Generalize the factoring of count rates. Model parameters that depend on
+  the observing state are declared as ``Extrinsic`` parameters bound to shared
+  variables, and the spectrum is expanded into terms whose integrals are each
+  tabulated over only their own variables. Count rates of spectra that combine
+  dust with other effects take a fraction of the time.
+
+- Add ``AtmosphericExtinction``, whose airmass comes from the observing
+  context.
+
 4.0.2 (2026-12-24)
 ==================
 
