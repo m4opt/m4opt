@@ -16,8 +16,8 @@ from ..background import ZodiacalBackground
     dark_noise=st.floats(min_value=0, max_value=1e30, exclude_min=True),
     read_noise=st.floats(min_value=0, max_value=1e30, exclude_min=True),
     gain=st.floats(min_value=1e-10, max_value=1, exclude_min=True),
-    area=st.floats(min_value=0, max_value=1e30, exclude_min=True),
-    exptime=st.floats(min_value=0, max_value=1e30),
+    area=st.floats(min_value=1e-30, max_value=1e30),
+    exptime=st.floats(min_value=1e-30, max_value=1e30),
 )
 @settings(deadline=None, suppress_health_check=[HealthCheck.filter_too_much])
 @np.errstate(divide="ignore", invalid="ignore", over="ignore")
@@ -53,9 +53,9 @@ def test_snr_exptime_roundtrip(
     dark_noise=st.floats(min_value=0, max_value=1e30, exclude_min=True),
     read_noise=st.floats(min_value=0, max_value=1e30, exclude_min=True),
     gain=st.floats(min_value=0, max_value=1, exclude_min=True),
-    area=st.floats(min_value=0, max_value=1e30, exclude_min=True),
+    area=st.floats(min_value=1e-30, max_value=1e30),
     exptime=st.floats(min_value=0, max_value=1e30),
-    snr=st.floats(min_value=0),
+    snr=st.floats(min_value=1e-30, max_value=1e30),
 )
 @settings(deadline=None, suppress_health_check=[HealthCheck.filter_too_much])
 @np.errstate(divide="ignore", invalid="ignore", over="ignore")

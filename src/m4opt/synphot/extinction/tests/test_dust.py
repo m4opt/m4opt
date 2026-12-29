@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 import synphot
 from astropy import units as u
@@ -6,6 +5,7 @@ from astropy.coordinates import EarthLocation, SkyCoord
 from astropy.time import Time
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from pytest_regressions.ndarrays_regression import NDArraysRegressionFixture
 
 from ....missions import ultrasat
 from ....tests.hypothesis import earth_locations, obstimes, skycoords
@@ -37,22 +37,27 @@ def test_dust_extinction(observer_location, target_coord, obstime, wavelength):
 
 
 @pytest.mark.parametrize(
-    "Ebv,wavelength,expected",
+    "Ebv,wavelength",
     [
-        ([0.1, 0.2], [1000], [0.230215, 0.052999]),
-        ([[0.1], [0.2]], [1000], [[0.230215], [0.052999]]),
-        ([[0.1], [0.2]], 1000, [[0.230215], [0.052999]]),
-        (0.1, [1000, 2000], [0.230215, 0.434408]),
+        ([0.1, 0.2], [1000]),
+        ([[0.1], [0.2]], [1000]),
+        ([[0.1], [0.2]], 1000),
+        (0.1, [1000, 2000]),
     ],
 )
-def test_broadcast_dust_extinction(Ebv, wavelength, expected):
+def test_broadcast_dust_extinction(
+    ndarrays_regression: NDArraysRegressionFixture, Ebv, wavelength
+):
     result = DustExtinction(Ebv=Ebv)(wavelength * u.angstrom).to_value(
         u.dimensionless_unscaled
     )
-    np.testing.assert_array_almost_equal(result, expected)
+    ndarrays_regression.check({"extinction": result}, default_tolerance={"atol": 1e-7})
 
 
-def test_broadcast_dust_extinction_skycoord():
+def test_broadcast_dust_extinction_skycoord(
+    ndarrays_regression: NDArraysRegressionFixture,
+):
+    assert ultrasat.detector is not None
     with observing(
         observer_location=EarthLocation(0 * u.m, 0 * u.m, 0 * u.m),
         obstime=Time("2024-01-01"),
@@ -64,4 +69,4 @@ def test_broadcast_dust_extinction_skycoord():
             synphot.SourceSpectrum(synphot.ConstFlux1D, amplitude=0 * u.ABmag)
             * synphot.SpectralElement(DustExtinction()),
         ).to_value(u.mag)
-    np.testing.assert_almost_equal(result, [20.39529851, 19.18077976])
+    ndarrays_regression.check({"extinction": result}, default_tolerance={"atol": 1e-7})

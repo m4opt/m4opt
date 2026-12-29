@@ -325,12 +325,12 @@ open-source scientific Python software development.
 .. _`GitHub milestones`: https://github.com/m4opt/m4opt/milestones
 .. _`GitHub repository`: https://github.com/m4opt/m4opt
 .. _`GitHub pull requests`: https://github.com/m4opt/m4opt/pulls
-.. _`GitHub Dependabot`: https://docs.github.com/en/code-security/getting-started/dependabot-quickstart-guide
+.. _`GitHub Dependabot`: https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/dependabot-quickstart
 .. _`Top 10 Python security best practices`: https://web.archive.org/web/20230604004428/https://blog.sqreen.com/top-10-python-security-best-practices/
-.. _`CodeQL`: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/about-code-scanning-with-codeql
+.. _`CodeQL`: https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning
 .. _`ruff`: https://docs.astral.sh/ruff/
-.. _`GitHub-hosted runners`: https://docs.github.com/en/actions/using-github-hosted-runners
-.. _`Codecov`: https://codecov.io
+.. _`GitHub-hosted runners`: https://docs.github.com/en/actions/how-tos/manage-runners/github-hosted-runners
+.. _`Codecov`: https://about.codecov.io
 .. _`GitHub releases`: https://github.com/m4opt/m4opt/releases
 .. _`PyPI`: https://pypi.org
 .. _`GitHub Insights`: https://github.com/m4opt/m4opt/pulse

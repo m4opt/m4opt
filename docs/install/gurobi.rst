@@ -45,5 +45,5 @@ All others
 For commercial and government users, `Gurobi offers a variety of license
 types`__. Contact `Gurobi sales`__ for pricing.
 
-__ https://www.gurobi.com/products/licensing-options/
-__ https://www.gurobi.com/products/purchase-gurobi/
+__ https://www.gurobi.com/product/pricing-and-licensing
+__ https://www.gurobi.com/company/contact

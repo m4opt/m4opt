@@ -17,7 +17,7 @@ from ...constraints import (
 from ...dynamics import EigenAxisSlew
 from ...observer import EarthFixedObserverLocation
 from ...synphot import Detector, bandpass_from_svo
-from ...synphot.background import SkyBackground, ZodiacalBackground
+from ...synphot.background import SkyBackground
 from .._core import Mission
 from . import data
 
@@ -136,7 +136,7 @@ ztf = Mission(
         # https://www.teledyneimaging.com/media/1317/ccd231-c6.pdf
         dark_noise=3 / u.hr,
         bandpasses={band: bandpass_from_svo(f"Palomar/ZTF.{band}") for band in "gri"},
-        background=SkyBackground.medium() + ZodiacalBackground(),
+        background=SkyBackground.rubin_dark(),
     ),
 )
 ztf.__doc__ = r"""Zwicky Transient Facility (ZTF).
@@ -154,6 +154,9 @@ Note
 Dark current is set to the e2v CCD231-C6 typical specification of 3 e-/pixel/hour
 at 153 K. Note that ZTF operates at a somewhat warmer temperature (~165 K), so
 the actual dark current may be slightly higher.
+
+The sky background is
+:meth:`~m4opt.synphot.background.SkyBackground.rubin_dark`.
 
 References
 ----------

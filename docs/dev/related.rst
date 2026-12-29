@@ -47,7 +47,7 @@ Documentation
   Python decision optimization library produced by IBM/CPLEX. This includes
   both mathematical programming and constraint programming optimization.
 
-.. _`Gurobi Documentation`: https://www.gurobi.com/documentation/9.1/refman/index.html
+.. _`Gurobi Documentation`: https://docs.gurobi.com/current/
 .. _`Docplex Documentation`: http://ibmdecisionoptimization.github.io/docplex-doc/index.html
 
 Mixed Integer Programming References

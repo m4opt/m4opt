@@ -24,7 +24,7 @@ class RadiationBeltConstraint(Constraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import RadiationBeltConstraint
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.from_geodetic(35 * u.deg, -20 * u.deg, 300 * u.km)
     >>> constraint = RadiationBeltConstraint(
     ...     flux=20e3 * u.cm**-2 * u.s**-1, energy=1 * u.MeV,

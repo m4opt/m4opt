@@ -200,7 +200,7 @@ def nominal_roll(
     >>> observer_location = EarthLocation.from_geocentric(
     ...     6000 * u.km, 8000 * u.km, -3000 * u.km)
     >>> obstime = Time("2024-12-25 12:00:00")
-    >>> target_coord = SkyCoord.from_name("NGC 4993")
+    >>> target_coord = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> roll = nominal_roll(observer_location, target_coord, obstime)
     >>> roll
     <Quantity -72.56082178 deg>

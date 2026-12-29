@@ -15,7 +15,7 @@ from ...constraints import (
 from ...dynamics import EigenAxisSlew
 from ...observer import EarthFixedObserverLocation
 from ...synphot import Detector, bandpass_from_svo
-from ...synphot.background import SkyBackground, ZodiacalBackground
+from ...synphot.background import SkyBackground
 from .._core import Mission
 from . import data
 
@@ -52,7 +52,7 @@ rubin = Mission(
         # Table 4 of https://smtn-002.lsst.io/
         dark_noise=0.2 * u.Hz,
         bandpasses={band: bandpass_from_svo(f"LSST/LSST.{band}") for band in "ugrizy"},
-        background=SkyBackground.medium() + ZodiacalBackground(),
+        background=SkyBackground.rubin_dark(),
     ),
 )
 rubin.__doc__ = r"""Vera C Rubin Observatory.
@@ -72,6 +72,8 @@ Detector parameters are from :doc:`SMTN-002 <smtn-002:index>`:
 - Read noise: 8.8 e- (combined camera requirement)
 - Gain: 1 (recommended for SNR calculations)
 - Dark current: 0.2 e-/s/pixel
+- Sky background: dark sky at zenith
+  (:meth:`~m4opt.synphot.background.SkyBackground.rubin_dark`)
 
 References
 ----------

@@ -275,7 +275,7 @@ class NominalRollConstraint(WrappedAngleConstraint):
         from m4opt.dynamics import nominal_roll
 
         observer_location = EarthLocation.from_geocentric(0 * u.m, 0 * u.m, 0 * u.m)
-        target_coord = SkyCoord.from_name('LMC')
+        target_coord = SkyCoord(80.89416667, -69.75611111, unit='deg')  # LMC
         obstime = Time('2026-01-01') + np.linspace(0, 1, 180, endpoint=False) * u.year
         rolls = nominal_roll(observer_location, target_coord, obstime)
 

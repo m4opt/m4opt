@@ -33,29 +33,49 @@ def read_kpno_sky_data(key):
     return SourceSpectrum(Empirical1D, points=x, lookup_table=y)
 
 
+@cache
+def read_rubin_dark_sky_data():
+    with resources.files(data).joinpath("darksky.dat").open("rb") as f:
+        x, y = np.loadtxt(f).T
+    return SourceSpectrum(
+        Empirical1D,
+        points=x * u.nm,
+        lookup_table=y * u.erg / (u.cm**2 * u.s * u.nm),
+        fill_value=0,
+    )
+
+
 class SkyBackground:
     """
     Sky Brightness background: sky glow due to scattered and diffuse light.
 
-    Currently, only the Kitt Peak sky brightness observations from Neugent and
-    Massey (2010) [1]_ are supported. There are four methods, sampling a
-    selection of sky brightness conditions:
+    Four methods sample a selection of sky brightness conditions from the Kitt
+    Peak sky brightness observations of Neugent and Massey (2010) [1]_:
 
     - :meth:`low`: At zenith in June
     - :meth:`medium` : At zenith in February
     - :meth:`high`: At a zenith angle of 60 degrees towards Phoenix
     - :meth:`veryhigh`: At a zenith angle of 60 degrees towards Tucson
 
+    One method gives the dark sky spectrum that Rubin Observatory uses for its
+    limiting magnitudes in :doc:`SMTN-002 <smtn-002:index>`, from the
+    `lsst/throughputs <https://github.com/lsst/throughputs>`_ repository [2]_:
+
+    - :meth:`rubin_dark`: At zenith in dark time
+
     Notes
     -----
-    Spectra are given only for B and V bands (~3750 - ~6875 Angstrom) and do
-    not include effect of lunar phase.
+    The Kitt Peak spectra cover only the B and V bands (~3750 - ~6875
+    Angstrom). The Rubin spectrum covers 3000 - 11000 Angstrom and includes
+    zodiacal light. None of the spectra include the effect of lunar phase.
 
     References
     ----------
     .. [1] Neugent, K. and Massey, P., 2010, "The Spectrum of the Night Sky
            Over Kitt Peak: Changes Over Two Decades". PASP, 122, 1246-1253
            doi:10.1086/656425
+    .. [2] Rubin Observatory, ``baseline/darksky.dat`` in
+           https://github.com/lsst/throughputs, version 1.9
 
     Examples
     --------
@@ -82,8 +102,11 @@ class SkyBackground:
 
         quantity_support()
 
-        wave = np.linspace(3750, 6868) * u.angstrom
         ax = plt.axes()
+        wave = np.linspace(3000, 10990, 2000) * u.angstrom
+        surf = SkyBackground.rubin_dark()(wave, flux_unit=u.ABmag)
+        ax.plot(wave, surf, color='gray', linewidth=0.5, label='SkyBackground.rubin_dark')
+        wave = np.linspace(3750, 6868) * u.angstrom
         for key in ['veryhigh', 'high', 'medium', 'low']:
             surf = getattr(SkyBackground, key)()(wave, flux_unit=u.ABmag)
             ax.plot(wave, surf, label=f'SkyBackground.{key}')
@@ -106,3 +129,7 @@ class SkyBackground:
     @staticmethod
     def veryhigh():
         return read_kpno_sky_data("veryhigh")
+
+    @staticmethod
+    def rubin_dark():
+        return read_rubin_dark_sky_data()

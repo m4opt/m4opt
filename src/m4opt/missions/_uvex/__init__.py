@@ -6,7 +6,7 @@ from astropy import units as u
 from astropy.coordinates import Angle, EarthLocation, SkyCoord, get_body
 from astropy.time import Time
 from regions import RectangleSkyRegion, Regions
-from synphot import SpectralElement
+from synphot import Observation, PowerLawFlux1D, SourceSpectrum, SpectralElement
 
 from ...constraints import (
     EarthLimbConstraint,
@@ -18,7 +18,11 @@ from ...fov import footprint
 from ...observer import TleObserverLocation
 from ...skygrid._geodesic import for_subdivision
 from ...synphot import Detector
-from ...synphot.background import GalacticBackground, ZodiacalBackground
+from ...synphot.background import (
+    AirglowBackground,
+    GalacticBackground,
+    ZodiacalBackground,
+)
 from .._core import Mission
 from . import data
 
@@ -115,12 +119,40 @@ Example
     roll = obs["roll"].unmasked
 
     ax = plt.axes(
-        projection="astro zoom", center=SkyCoord.from_name("30 Dor"), radius="3 deg"
+        projection="astro zoom",
+        center=SkyCoord(84.67648916, -69.10090003, unit="deg"),  # 30 Dor
+        radius="3 deg",
     )
     for region in footprint(uvex_lss_fov, target_coord, roll):
         ax.add_patch(region.to_pixel(ax.wcs).as_artist())
     ax.plot_coord(target_coord, '+r')
 """
+
+
+class _UVEXDetector(Detector):
+    def _get_cerenkov_count_rate(self, bandpass: str):
+        bandpass = SpectralElement.from_file(
+            str(
+                _data_path
+                / "etc"
+                / "imager"
+                / f"{bandpass.lower()}_cherenkov_bandpass.fits"
+            )
+        )
+        spectrum = self._get_cerenkov_source_spectrum()
+        return Observation(spectrum, bandpass).countrate(1 * u.cm**2) / u.count
+
+    @staticmethod
+    def _get_cerenkov_source_spectrum():
+        # None of the parameters for the source spectrum are in the UVEX configuration files.
+        # They are all hardcoded in uvex_imager_etc.
+        return SourceSpectrum(PowerLawFlux1D, amplitude=5.53528, x_0=1, alpha=2)
+
+    def _get_count_rates(self, source_spectrum, bandpass):
+        src_count_rate, bkg_count_rate = super()._get_count_rates(
+            source_spectrum, bandpass
+        )
+        return src_count_rate, bkg_count_rate + self._get_cerenkov_count_rate(bandpass)
 
 
 uvex = Mission(
@@ -142,7 +174,7 @@ uvex = Mission(
         & SunSeparationConstraint(46 * u.deg)
         & MoonSeparationConstraint(25 * u.deg)
     ),
-    detector=Detector(
+    detector=_UVEXDetector(
         npix=_json_data["uvex"]["NPIX_IMG"]["value"],
         plate_scale=np.square(_angular_pixel_size),
         area=np.pi * np.square(0.5 * _json_data["uvex"]["EPD"]["value"] * u.cm),
@@ -154,7 +186,15 @@ uvex = Mission(
                 str(_data_path / "etc" / "imager" / "nuv_bandpass.fits")
             ),
         },
-        background=GalacticBackground() + ZodiacalBackground(),
+        # The factor of 1.5 includes a scattered light correction which is present in the uvex-imager-etc
+        # source code but not (yet) in the response files. See:
+        #
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/uvex.py#L69-L72
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L228
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L276
+        # https://github.com/uvex-mission/uvex-imager-etc/blob/v1.0.0/uvex_imager_etc/backgrounds.py#L392
+        background=1.5
+        * (AirglowBackground() + GalacticBackground() + ZodiacalBackground()),
         read_noise=_read_noise,
         dark_noise=_dark_noise * u.Hz,
     ),

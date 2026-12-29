@@ -38,7 +38,7 @@ class MoonSeparationConstraint(BodySeparationConstraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import MoonSeparationConstraint
     >>> time = Time("2017-08-17T12:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Las Campanas Observatory")
     >>> constraint = MoonSeparationConstraint(20 * u.deg)
     >>> constraint(location, target, time)
@@ -78,7 +78,7 @@ class SunSeparationConstraint(BodySeparationConstraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import SunSeparationConstraint
     >>> time = Time("2017-08-17T12:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Las Campanas Observatory")
     >>> constraint = SunSeparationConstraint(20 * u.deg)
     >>> constraint(location, target, time)
@@ -116,7 +116,7 @@ class AntiSolarSeparationConstraint(SunSeparationConstraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import AntiSolarSeparationConstraint
     >>> time = Time("2017-08-17T12:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Las Campanas Observatory")
     >>> constraint = AntiSolarSeparationConstraint(20 * u.deg)
     >>> constraint(location, target, time)

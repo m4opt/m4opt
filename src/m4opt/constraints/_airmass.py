@@ -53,7 +53,7 @@ class AirmassConstraint(AltitudeConstraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import AirmassConstraint
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Rubin Observatory")
     >>> constraint = AirmassConstraint(3)
     >>> constraint(location, target, time)

@@ -12,7 +12,6 @@ from astropy.table import QTable
 from astropy.time import Time
 from astropy.visualization.units import quantity_support
 from astropy_healpix import HEALPix
-from click import UsageError
 from ligo.skymap.bayestar import rasterize
 from ligo.skymap.io import read_sky_map
 from ligo.skymap.plot.allsky import AutoScaledWCSAxes
@@ -26,6 +25,7 @@ from matplotlib.patches import Patch
 from matplotlib.transforms import BlendedAffine2D
 from matplotlib.typing import ColorType
 from regions import Regions
+from typer._click.exceptions import UsageError
 
 from .. import missions
 from ..fov import footprint, footprint_healpix

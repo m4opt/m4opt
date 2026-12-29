@@ -29,7 +29,7 @@ class AtNightConstraint(Constraint):
     >>> from astropy import units as u
     >>> from m4opt.constraints import AtNightConstraint
     >>> time = Time("2017-08-17T00:41:04Z")
-    >>> target = SkyCoord.from_name("NGC 4993")
+    >>> target = SkyCoord(197.448711984, -23.38397612351, unit="deg")  # NGC 4993
     >>> location = EarthLocation.of_site("Rubin Observatory")
     >>> constraint = AtNightConstraint.twilight_civil()
     >>> constraint(observer_location=location, target_coord=target, obstime=time)
