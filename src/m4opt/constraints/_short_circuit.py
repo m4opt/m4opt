@@ -2,7 +2,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
-type BoolNDArray = np.ndarray[tuple[Any, ...], np.dtype[np.bool]]
+type BoolNDArray = np.bool | np.ndarray[tuple[Any, ...], np.dtype[np.bool]]
 
 
 class BoolGenericFunction(Protocol):
