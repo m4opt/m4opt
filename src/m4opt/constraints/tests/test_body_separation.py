@@ -1,7 +1,7 @@
 from warnings import catch_warnings
 
 import pytest
-from astroplan import MoonSeparationConstraint as AstroplanMoonSeparationConstraint
+from astroplan import MoonSeparationConstraint as BaseAstroplanMoonSeparationConstraint
 from astroplan import Observer
 from astroplan import SunSeparationConstraint as AstroplanSunSeparationConstraint
 from astropy import units as u
@@ -15,6 +15,11 @@ from .._body_separation import (
     MoonSeparationConstraint,
     SunSeparationConstraint,
 )
+
+
+class AstroplanMoonSeparationConstraint(BaseAstroplanMoonSeparationConstraint):
+    def __init__(self, min=None, max=None, ephemeris=None):
+        super().__init__(min, max, ephemeris, -90 * u.deg)
 
 
 @settings(deadline=None)
