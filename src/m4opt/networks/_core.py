@@ -18,7 +18,7 @@ class MissionList(list):
         try:
             return self._by_name()[key.lower()]
         except KeyError:
-            raise AttributeError(f"Pas de mission '{key}' dans le réseau") from None
+            raise AttributeError(f"Mission '{key}' does not exist in the network") from None
 
     def __getitem__(self, key):
         if isinstance(key, str):
