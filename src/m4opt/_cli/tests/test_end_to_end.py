@@ -349,3 +349,44 @@ def test_two_bandpasses_tolerate_fields_that_share_no_observing_window(
     table = QTable.read(ecsv_path)
     assert "infeasible" not in table.meta["solution_status"]
     assert len(table[table["action"] == "observe"]) > 0
+
+
+def test_each_gap_between_visits_may_have_its_own_cadence(
+    fits_path, ecsv_path, run_cli
+):
+    """Repeating --cadence separates each pair of consecutive visits in turn."""
+    result = run_cli(
+        app,
+        "schedule",
+        fits_path,
+        ecsv_path,
+        "--mission=ztf",
+        "--bandpass=g",
+        "--bandpass=r",
+        "--visits=3",
+        "--nside=16",
+        "--max-fields=6",
+        "--deadline=8hour",
+        "--timelimit=30s",
+        "--no-appmag-dist",
+        "--exptime-min=300s",
+        "--cadence=1min",
+        "--cadence=45min",
+    )
+    assert result.exit_code == 0
+
+    table = QTable.read(ecsv_path)
+    observations = table[table["action"] == "observe"]
+    if len(observations) == 0:
+        pytest.skip("no fields were observable")
+
+    for coord in {str(coord) for coord in observations["target_coord"]}:
+        visits = observations[
+            [str(each) == coord for each in observations["target_coord"]]
+        ]
+        visits.sort("start_time")
+        starts = visits["start_time"].gps
+        ends = starts + visits["duration"].to_value(u.s)
+        gaps = starts[1:] - ends[:-1]
+        assert gaps[0] >= 60 - 1e-3
+        assert gaps[1] >= 45 * 60 - 1e-3
