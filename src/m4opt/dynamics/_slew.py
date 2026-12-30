@@ -1,10 +1,18 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from functools import reduce
 from typing import override
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import Angle, SkyCoord
+from astropy.coordinates import (
+    GCRS,
+    AltAz,
+    Angle,
+    EarthLocation,
+    SkyCoord,
+)
+from astropy.time import Time
 
 # FIXME: drop if https://github.com/astropy/astropy/pull/19923 is merged
 u.def_physical_type(u.rad / u.s**3, {"angular jerk", "angular jolt"})
@@ -296,7 +304,6 @@ class EigenAxisSlew(Slew, AngularMotionProfile):
         assert center1.is_equivalent_frame(center2)
         center1 = center1.spherical
         center2 = center2.spherical
-
         sin_a, cos_a = _sincos(0.5 * (center1.lon - center2.lon))
         sin_b, cos_b = _sincos(0.5 * (roll2 - roll1))
         sin_p, cos_p = _sincos(0.5 * (center1.lat + center2.lat))
@@ -316,3 +323,208 @@ class EigenAxisSlew(Slew, AngularMotionProfile):
         # angle in [0, 180] deg that both represent.
         theta = 2 * np.arctan2(np.sqrt(x**2 + y**2 + z**2), np.abs(w))
         return Angle(theta).to(u.deg)
+
+
+@dataclass
+class SlewComponent(AngularMotionProfile):
+    """Model slew time of a component of a ground-based telescope.
+
+    Ground-based telescopes can have multiple components with varying
+    angular accelerations, jerks, etc. These include components like the
+    dome along each axis and telescope mount in each axis. This model
+    assumes free/unlimited rotation.
+    """
+
+    frame: type[GCRS] | type[AltAz] | None = None
+    """Coordinate frame of the slew component."""
+
+    axis: str = "ra"
+    """Coordinate axis of the slew component. Must be 'ra', 'dec', 'alt',
+    or 'az'. """
+
+    def separation(
+        self,
+        init_pos: u.Quantity[u.physical.angle],
+        fin_pos: u.Quantity[u.physical.angle],
+    ) -> u.Quantity[u.physical.angle]:
+        """
+        Determine the angular separation between two positions.
+
+        Parameters
+        ----------
+        init_pos
+            Initial position of the telescope/dome component.
+        fin_pos
+            Final desired position of the telescope/dome component.
+
+        Returns
+        -------
+        :
+            Angular separation of the two positions.
+        """
+        separation = np.abs(Angle(fin_pos - init_pos).wrap_at(180 * u.deg))
+        return separation
+
+    def time(
+        self,
+        init_pos: u.Quantity[u.physical.angle],
+        fin_pos: u.Quantity[u.physical.angle],
+    ) -> u.Quantity[u.physical.time]:
+        """
+        Determine the slew time between an initial and final position.
+
+        Parameters
+        ----------
+        init_pos
+            Initial position of the telescope/dome component.
+        fin_pos
+            Final desired position of the telescope/dome component.
+
+        Returns
+        -------
+        :
+            Time to slew between the two positions.
+        """
+        return self._time(self.separation(init_pos, fin_pos))
+
+
+@dataclass
+class GroundSlew(ABC):
+    """Model slew time of a ground-based telescope.
+
+    This class calculates a telescope's slew time between two positions
+    by taking the maximum of that of each individual component.
+    """
+
+    location: EarthLocation
+    """Location of the observatory."""
+
+    @property
+    @abstractmethod
+    def _components(self) -> tuple[SlewComponent, ...]:
+        raise NotImplementedError
+
+    def time(
+        self,
+        coord1: SkyCoord,
+        coord2: SkyCoord,
+        time_obs: Time,
+    ) -> u.Quantity[u.physical.time]:
+        """
+        Calculate the time to slew between two sky positions.
+
+        Parameters
+        ----------
+        coord1
+            Initial coordinates.
+        coord2
+            Final coordinates.
+        time_obs
+            Time of observation.
+
+        Returns
+        -------
+        :
+            Time to slew between the two orientations based
+            on the maximum slew time across all components.
+        """
+        components = self._components
+        frames: dict[type[AltAz | GCRS], tuple[SkyCoord, SkyCoord]] = {}
+        if any(comp.frame is AltAz for comp in components):
+            altaz_frame = AltAz(obstime=time_obs, location=self.location)
+            frames[AltAz] = (
+                coord1.transform_to(altaz_frame),
+                coord2.transform_to(altaz_frame),
+            )
+        if any(comp.frame is GCRS for comp in components):
+            obsgeoloc, obsgeovel = self.location.get_gcrs_posvel(time_obs)
+            gcrs_frame = GCRS(obsgeoloc=obsgeoloc, obsgeovel=obsgeovel)
+            frames[GCRS] = (
+                coord1.transform_to(gcrs_frame),
+                coord2.transform_to(gcrs_frame),
+            )
+        times = []
+        for comp in components:
+            if comp.frame not in frames:
+                raise ValueError(f"Unsupported coordinate frame: {comp.frame!r}")
+            c1, c2 = frames[comp.frame]
+            times.append(comp.time(getattr(c1, comp.axis), getattr(c2, comp.axis)))
+        return reduce(np.maximum, times)
+
+
+@dataclass
+class AltAzSlew(GroundSlew):
+    """Model slew time for a ground-based telescope in AltAz coordinates."""
+
+    mount_alt: SlewComponent
+    """Telescope mount altitude axis."""
+
+    mount_az: SlewComponent
+    """Telescope mount azimuth axis."""
+
+    dome_alt: SlewComponent | None = None
+    """Dome altitude (shutter) axis."""
+
+    dome_az: SlewComponent | None = None
+    """Dome azimuth axis."""
+
+    @property
+    @override
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_alt, self.mount_az, self.dome_alt, self.dome_az)
+            if comp is not None
+        )
+
+
+@dataclass
+class EquatorialSlew(GroundSlew):
+    """Model slew time for a ground-based telescope in equatorial coordinates."""
+
+    mount_ra: SlewComponent
+    """Telescope mount right ascension axis."""
+
+    mount_dec: SlewComponent
+    """Telescope mount declination axis."""
+
+    dome_ra: SlewComponent | None = None
+    """Dome right ascension axis."""
+
+    dome_dec: SlewComponent | None = None
+    """Dome declination axis."""
+
+    @property
+    @override
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_ra, self.mount_dec, self.dome_ra, self.dome_dec)
+            if comp is not None
+        )
+
+
+@dataclass
+class MixedCoordSlew(GroundSlew):
+    """Model slew time for a telescope with equatorial mount and AltAz dome."""
+
+    mount_ra: SlewComponent
+    """Telescope mount right ascension axis."""
+
+    mount_dec: SlewComponent
+    """Telescope mount declination axis."""
+
+    dome_alt: SlewComponent | None = None
+    """Dome altitude (shutter) axis."""
+
+    dome_az: SlewComponent | None = None
+    """Dome azimuth axis."""
+
+    @property
+    @override
+    def _components(self) -> tuple[SlewComponent, ...]:
+        return tuple(
+            comp
+            for comp in (self.mount_ra, self.mount_dec, self.dome_alt, self.dome_az)
+            if comp is not None
+        )
