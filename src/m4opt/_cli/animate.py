@@ -32,7 +32,6 @@ from ..fov import footprint, footprint_healpix
 from ..synphot import observing
 from ..synphot.extinction import DustExtinction
 from ..utils.console import progress, status
-from ._types import PhysicalQuantity
 from .core import app
 
 
@@ -48,13 +47,13 @@ def animate(
         typer.Argument(help="Output filename for animation", metavar="MOVIE.gif"),
     ],
     time_step: Annotated[
-        PhysicalQuantity[u.physical.time],
+        u.Quantity[u.physical.time],
         typer.Option(
             help="Time step for evaluating field of regard",
         ),
     ] = 1 * u.hour,
     duration: Annotated[
-        PhysicalQuantity[u.physical.time],
+        u.Quantity[u.physical.time],
         typer.Option(
             help="Duration of animation",
         ),
@@ -75,7 +74,7 @@ def animate(
         typer.Option(help="Center of optional zoomed inset", parser=SkyCoord),
     ] = None,
     inset_radius: Annotated[
-        PhysicalQuantity[u.physical.angle],
+        u.Quantity[u.physical.angle],
         typer.Option(
             help="Radius of optional zoomed inset",
         ),
