@@ -30,7 +30,7 @@ dependencies = [
     "spiceypy",
     "sympy",
     "synphot",
-    "typer >= 0.29.0",
+    "typer >= 0.29.5",
     "xdg-base-dirs",
 ]
 classifiers = [

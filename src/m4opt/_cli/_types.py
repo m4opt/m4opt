@@ -1,14 +1,14 @@
 """
 Teach Pydantic and Typer to parse Astropy quantities and times.
 
-:class:`astropy.units.Quantity` and :class:`astropy.time.Time` are third-party
-types. We can't add that method to directly in their own class bodies, so it is
-set here instead.
+:class:`astropy.units.Quantity`, :class:`astropy.units.PhysicalType`,
+:class:`astropy.units.UnitBase`, and :class:`astropy.time.Time` are third-party
+types. We can't add ``__get_pydantic_core_schema__`` directly in their own
+class bodies, so it is attached here instead.
 """
 
-import functools
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from astropy import units as u
 from astropy.time import Time
@@ -41,53 +41,27 @@ def _parse_quantity(value: Any) -> u.Quantity:
         raise ValueError(str(exc)) from exc
 
 
-@functools.cache
-def _physical_quantity(physical_type: u.PhysicalType) -> type[u.Quantity]:
-    class _Quantity(u.Quantity):
-        pass
+def _physical_type_core_schema(
+    self: u.PhysicalType | u.UnitBase, source_type: Any, handler: Any
+) -> Any:
+    physical_type = u.get_physical_type(self)
 
-    @pydantic_parser(_Quantity)
-    def _parse(value: Any) -> u.Quantity:
-        result = _parse_quantity(value)
-        if u.get_physical_type(result) != physical_type:
+    def _check(value: Any, nxt: core_schema.ValidatorFunctionWrapHandler) -> u.Quantity:
+        result: u.Quantity = nxt(value)
+        valid = (
+            result.unit.is_equivalent(self)
+            if isinstance(self, u.UnitBase)
+            else u.get_physical_type(result) == physical_type
+        )
+        if not valid:
             raise ValueError(f"'{value}' cannot be converted to {physical_type}")
         return result
 
-    _Quantity.__name__ = _Quantity.__qualname__ = f"PhysicalQuantity[{physical_type}]"
-    return _Quantity
+    return core_schema.no_info_wrap_validator_function(_check, handler(source_type))
 
 
-# FIXME: remove once the following TODO item in
-# :meth:`astropy.units.Quantity.__class_getitem__` is addressed:
-#
-#   Quantity does not (yet) properly extend the NumPy generics types,
-#   introduced in numpy v1.22+, instead just including the unit info as
-#   metadata using Annotated.
-#   TODO: ensure we do interact with NDArray.__class_getitem__.
-
-
-if TYPE_CHECKING:
-    # mypy only treats a subscripted class as a type if it is Generic, which
-    # PhysicalQuantity -- deliberately -- is not: its subscript is a physical
-    # type value, not a type parameter. So, for type checking only, it is a
-    # plain alias for Quantity, which is itself subscriptable this way.
-    PhysicalQuantity = u.Quantity
-else:
-
-    class PhysicalQuantity:
-        """
-        A `~astropy.units.Quantity` subtype restricted to one physical type.
-
-        Subscript it with the desired physical type, e.g.
-        ``PhysicalQuantity[u.physical.time]``, the same way you would
-        subscript any other generic type such as ``list[int]``.
-
-        Unlike ``u.Quantity[physical_type]``, this returns a genuine class,
-        not an :obj:`~typing.Annotated` alias.
-        """
-
-        def __class_getitem__(cls, physical_type: u.PhysicalType) -> type[u.Quantity]:
-            return _physical_quantity(physical_type)
+u.PhysicalType.__get_pydantic_core_schema__ = _physical_type_core_schema  # type: ignore[attr-defined]
+u.UnitBase.__get_pydantic_core_schema__ = _physical_type_core_schema  # type: ignore[attr-defined]
 
 
 @pydantic_parser(Time)
